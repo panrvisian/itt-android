@@ -184,16 +184,18 @@ fun NotesScreen(
     if (showCreateTaskDialog) {
         val existingLocations = remember(tasks) { tasks.mapNotNull { it.location }.filter { it.isNotBlank() }.distinct() }
         val existingPeople = remember(tasks) { tasks.mapNotNull { it.person }.filter { it.isNotBlank() }.distinct() }
+        val existingTags = remember(tasks) { tasks.mapNotNull { it.tag }.filter { it.isNotBlank() }.distinct() }
 
         TaskEditDialog(
             groups = groups,
             events = events,
             existingLocations = existingLocations,
             existingPeople = existingPeople,
+            existingTags = existingTags,
             onDismiss = { showCreateTaskDialog = false },
-            onConfirm = { title, eventId, location, person, taskType, targetDateEpochDay ->
+            onConfirm = { title, eventId, location, person, tag, taskType, targetDateEpochDay ->
                 showCreateTaskDialog = false
-                viewModel.addTask(title, eventId, location, person, taskType, targetDateEpochDay)
+                viewModel.addTask(title, eventId, location, person, tag, taskType, targetDateEpochDay)
             }
         )
     }
@@ -201,6 +203,7 @@ fun NotesScreen(
     if (editingTask != null) {
         val existingLocations = remember(tasks) { tasks.mapNotNull { it.location }.filter { it.isNotBlank() }.distinct() }
         val existingPeople = remember(tasks) { tasks.mapNotNull { it.person }.filter { it.isNotBlank() }.distinct() }
+        val existingTags = remember(tasks) { tasks.mapNotNull { it.tag }.filter { it.isNotBlank() }.distinct() }
 
         TaskEditDialog(
             initialTask = editingTask,
@@ -208,11 +211,12 @@ fun NotesScreen(
             events = events,
             existingLocations = existingLocations,
             existingPeople = existingPeople,
+            existingTags = existingTags,
             onDismiss = { editingTask = null },
-            onConfirm = { title, eventId, location, person, taskType, targetDateEpochDay ->
+            onConfirm = { title, eventId, location, person, tag, taskType, targetDateEpochDay ->
                 val taskId = editingTask!!.id
                 editingTask = null
-                viewModel.updateTask(taskId, title, eventId, location, person, taskType, targetDateEpochDay)
+                viewModel.updateTask(taskId, title, eventId, location, person, tag, taskType, targetDateEpochDay)
             }
         )
     }
@@ -224,6 +228,7 @@ sealed interface TaskFilter {
     data class EventFilter(val eventId: String) : TaskFilter
     data class LocationFilter(val location: String) : TaskFilter
     data class PersonFilter(val person: String) : TaskFilter
+    data class TagFilter(val tag: String) : TaskFilter
 }
 
 @Composable
@@ -249,6 +254,7 @@ private fun TasksSection(
             is TaskFilter.EventFilter -> pendingTasks.filter { it.eventId == filter.eventId }
             is TaskFilter.LocationFilter -> pendingTasks.filter { it.location == filter.location }
             is TaskFilter.PersonFilter -> pendingTasks.filter { it.person == filter.person }
+            is TaskFilter.TagFilter -> pendingTasks.filter { it.tag == filter.tag }
         }
     }
 
@@ -259,6 +265,7 @@ private fun TasksSection(
             is TaskFilter.EventFilter -> completedTasks.filter { it.eventId == filter.eventId }
             is TaskFilter.LocationFilter -> completedTasks.filter { it.location == filter.location }
             is TaskFilter.PersonFilter -> completedTasks.filter { it.person == filter.person }
+            is TaskFilter.TagFilter -> completedTasks.filter { it.tag == filter.tag }
         }
     }
 
@@ -306,6 +313,7 @@ private fun TasksSection(
             item {
                 val locations = remember(tasks) { tasks.mapNotNull { it.location }.filter { it.isNotBlank() }.distinct() }
                 val people = remember(tasks) { tasks.mapNotNull { it.person }.filter { it.isNotBlank() }.distinct() }
+                val customTags = remember(tasks) { tasks.mapNotNull { it.tag }.filter { it.isNotBlank() }.distinct() }
                 val linkedEventIds = remember(tasks) { tasks.mapNotNull { it.eventId }.distinct() }
                 val linkedEvents = remember(linkedEventIds, events) { events.filter { it.id in linkedEventIds } }
 
@@ -368,6 +376,17 @@ private fun TasksSection(
                                 activeFilter = if (isSelected) TaskFilter.All else TaskFilter.PersonFilter(person)
                             },
                             label = { Text("👤 $person") }
+                        )
+                    }
+
+                    customTags.forEach { tag ->
+                        val isSelected = activeFilter == TaskFilter.TagFilter(tag)
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                activeFilter = if (isSelected) TaskFilter.All else TaskFilter.TagFilter(tag)
+                            },
+                            label = { Text("🏷️ $tag") }
                         )
                     }
                 }
@@ -565,6 +584,20 @@ internal fun TaskItemCard(
                         }
                     }
 
+                    if (!task.tag.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest
+                        ) {
+                            Text(
+                                text = "🏷️ ${task.tag}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
                     if (task.taskType == TaskType.LongTerm && targetDate != null) {
                         Surface(
                             shape = RoundedCornerShape(6.dp),
@@ -631,12 +664,14 @@ private fun TaskEditDialog(
     events: List<EventEntity>,
     existingLocations: List<String>,
     existingPeople: List<String>,
+    existingTags: List<String>,
     onDismiss: () -> Unit,
     onConfirm: (
         title: String,
         eventId: String?,
         location: String?,
         person: String?,
+        tag: String?,
         taskType: TaskType,
         targetDateEpochDay: Long?
     ) -> Unit
@@ -645,6 +680,7 @@ private fun TaskEditDialog(
     var selectedEventId by remember(initialTask) { mutableStateOf(initialTask?.eventId) }
     var location by remember(initialTask) { mutableStateOf(initialTask?.location.orEmpty()) }
     var person by remember(initialTask) { mutableStateOf(initialTask?.person.orEmpty()) }
+    var tag by remember(initialTask) { mutableStateOf(initialTask?.tag.orEmpty()) }
     var taskType by remember(initialTask) { mutableStateOf(initialTask?.taskType ?: TaskType.Normal) }
     var targetDate by remember(initialTask) {
         mutableStateOf(initialTask?.targetDateEpochDay?.let { LocalDate.ofEpochDay(it) } ?: LocalDate.now().plusDays(1))
@@ -793,6 +829,29 @@ private fun TaskEditDialog(
                     }
                 }
 
+                Text("自定义标签：", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(
+                    value = tag,
+                    onValueChange = { tag = it },
+                    placeholder = { Text("如：重要 / 紧急 / 灵感 / 购物") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                if (existingTags.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        existingTags.forEach { t ->
+                            FilterChip(
+                                selected = tag == t,
+                                onClick = { tag = t },
+                                label = { Text("🏷️ $t") }
+                            )
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
@@ -808,6 +867,7 @@ private fun TaskEditDialog(
                                     selectedEventId,
                                     location.ifBlank { null },
                                     person.ifBlank { null },
+                                    tag.ifBlank { null },
                                     taskType,
                                     if (taskType != TaskType.Normal) targetDate.toEpochDay() else null
                                 )

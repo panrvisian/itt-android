@@ -2455,7 +2455,7 @@ private fun StatsScreen(
 }
 }
 
-enum class TagDimension { Location, Person, Event }
+enum class TagDimension { Location, Person, CustomTag, Event }
 
 @Composable
 private fun TagClassificationSectionCard(
@@ -2498,6 +2498,19 @@ private fun TagClassificationSectionCard(
                     Triple(p, matchedTasks, matchedRecords)
                 }.sortedByDescending { it.second.size + it.third.size }
             }
+            TagDimension.CustomTag -> {
+                val tagsFromTasks = tasks.mapNotNull { it.tag }.filter { it.isNotBlank() }
+                val tagsFromRecords = records.mapNotNull { r ->
+                    val match = Regex("\\[标签:\\s*([^\\]]+)\\]").find(r.noteText)
+                    match?.groupValues?.get(1)?.trim()
+                }
+                val allTags = (tagsFromTasks + tagsFromRecords).distinct()
+                allTags.map { t ->
+                    val matchedTasks = tasks.filter { it.tag == t }
+                    val matchedRecords = records.filter { it.noteText.contains("[标签: $t]") }
+                    Triple(t, matchedTasks, matchedRecords)
+                }.sortedByDescending { it.second.size + it.third.size }
+            }
             TagDimension.Event -> {
                 events.map { event ->
                     val matchedTasks = tasks.filter { it.eventId == event.id }
@@ -2511,19 +2524,21 @@ private fun TagClassificationSectionCard(
 
     SectionCard(title = "标签分类与备忘检索") {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("按指定地点、人物或事件，精准检索分类下的待办与历史备注", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("按指定地点、人物、自定义标签或事件，精准检索分类下的待办与历史备注", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             KernelSegmentedControl(
-                labels = listOf("📍 按地点", "👤 按人物", "📌 按事件"),
+                labels = listOf("📍 地点", "👤 人物", "🏷️ 标签", "📌 事件"),
                 selectedIndex = when (dimension) {
                     TagDimension.Location -> 0
                     TagDimension.Person -> 1
-                    TagDimension.Event -> 2
+                    TagDimension.CustomTag -> 2
+                    TagDimension.Event -> 3
                 },
                 onSelected = { index ->
                     dimension = when (index) {
                         1 -> TagDimension.Person
-                        2 -> TagDimension.Event
+                        2 -> TagDimension.CustomTag
+                        3 -> TagDimension.Event
                         else -> TagDimension.Location
                     }
                     selectedTag = null

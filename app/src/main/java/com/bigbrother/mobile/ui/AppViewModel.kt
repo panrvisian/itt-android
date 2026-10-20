@@ -417,12 +417,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         eventId: String? = null,
         location: String? = null,
         person: String? = null,
+        tag: String? = null,
         taskType: TaskType = TaskType.Normal,
         targetDateEpochDay: Long? = null,
         priority: Int = 0
     ) {
         viewModelScope.launch {
-            repository.addTask(title, eventId, location, person, taskType, targetDateEpochDay, priority)
+            repository.addTask(title, eventId, location, person, tag, taskType, targetDateEpochDay, priority)
         }
     }
 
@@ -432,11 +433,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         eventId: String?,
         location: String?,
         person: String?,
+        tag: String?,
         taskType: TaskType,
         targetDateEpochDay: Long?
     ) {
         viewModelScope.launch {
-            repository.updateTask(taskId, title, eventId, location, person, taskType, targetDateEpochDay)
+            repository.updateTask(taskId, title, eventId, location, person, tag, taskType, targetDateEpochDay)
             showToast("已更新待办事项！")
         }
     }

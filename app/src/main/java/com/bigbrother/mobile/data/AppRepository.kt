@@ -826,6 +826,7 @@ class AppRepository(
         eventId: String? = null,
         location: String? = null,
         person: String? = null,
+        tag: String? = null,
         taskType: TaskType = TaskType.Normal,
         targetDateEpochDay: Long? = null,
         priority: Int = 0
@@ -835,6 +836,7 @@ class AppRepository(
             eventId = eventId,
             location = location?.trim()?.ifBlank { null },
             person = person?.trim()?.ifBlank { null },
+            tag = tag?.trim()?.ifBlank { null },
             taskType = taskType,
             targetDateEpochDay = targetDateEpochDay,
             priority = priority
@@ -849,6 +851,7 @@ class AppRepository(
         eventId: String?,
         location: String?,
         person: String?,
+        tag: String?,
         taskType: TaskType,
         targetDateEpochDay: Long?
     ) = database.withTransaction {
@@ -858,6 +861,7 @@ class AppRepository(
             eventId = eventId,
             location = location?.trim()?.ifBlank { null },
             person = person?.trim()?.ifBlank { null },
+            tag = tag?.trim()?.ifBlank { null },
             taskType = taskType,
             targetDateEpochDay = targetDateEpochDay
         )
@@ -887,6 +891,7 @@ class AppRepository(
         noteParts += task.title
         if (!task.location.isNullOrBlank()) noteParts += "[地点: ${task.location}]"
         if (!task.person.isNullOrBlank()) noteParts += "[人物: ${task.person}]"
+        if (!task.tag.isNullOrBlank()) noteParts += "[标签: ${task.tag}]"
         val formattedNote = noteParts.joinToString(" ")
 
         val recordId = startEvent(targetEvent.id)

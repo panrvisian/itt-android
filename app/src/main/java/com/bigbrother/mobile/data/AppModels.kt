@@ -61,6 +61,7 @@ data class TaskEntity(
     val groupId: String? = null,
     val location: String? = null,
     val person: String? = null,
+    val tag: String? = null,
     val isCompleted: Boolean = false,
     val createdTime: Long = System.currentTimeMillis(),
     val completedTime: Long? = null,

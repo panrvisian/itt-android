@@ -91,7 +91,7 @@ object CsvCodec {
             sb.appendLine(listOf(image.recordId, image.fileName, image.sortOrder.toString()).joinToString(",") { csvField(it) })
         }
         sb.appendLine("[TASKS]")
-        sb.appendLine("id,title,event_id,location,person,is_completed,created_time,completed_time,priority,task_type,target_date")
+        sb.appendLine("id,title,event_id,location,person,tag,is_completed,created_time,completed_time,priority,task_type,target_date")
         bundle.tasks.forEach { t ->
             sb.appendLine(
                 listOf(
@@ -100,6 +100,7 @@ object CsvCodec {
                     t.eventId.orEmpty(),
                     t.location.orEmpty(),
                     t.person.orEmpty(),
+                    t.tag.orEmpty(),
                     t.isCompleted.toString(),
                     t.createdTime.toString(),
                     t.completedTime?.toString().orEmpty(),
@@ -184,16 +185,17 @@ object CsvCodec {
                         eventId = parts.getOrNull(2)?.ifBlank { null },
                         location = parts.getOrNull(3)?.ifBlank { null },
                         person = parts.getOrNull(4)?.ifBlank { null },
-                        isCompleted = parseBool(parts.getOrNull(5).orEmpty()) ?: false,
-                        createdTime = parts.getOrNull(6)?.toLongOrNull() ?: System.currentTimeMillis(),
-                        completedTime = parts.getOrNull(7)?.toLongOrNull(),
-                        priority = parts.getOrNull(8)?.toIntOrNull() ?: 0,
-                        taskType = when (parts.getOrNull(9)?.lowercase()) {
+                        tag = parts.getOrNull(5)?.ifBlank { null },
+                        isCompleted = parseBool(parts.getOrNull(6).orEmpty()) ?: false,
+                        createdTime = parts.getOrNull(7)?.toLongOrNull() ?: System.currentTimeMillis(),
+                        completedTime = parts.getOrNull(8)?.toLongOrNull(),
+                        priority = parts.getOrNull(9)?.toIntOrNull() ?: 0,
+                        taskType = when (parts.getOrNull(10)?.lowercase()) {
                             "longterm" -> TaskType.LongTerm
                             "shortterm" -> TaskType.ShortTerm
                             else -> TaskType.Normal
                         },
-                        targetDateEpochDay = parts.getOrNull(10)?.toLongOrNull()
+                        targetDateEpochDay = parts.getOrNull(11)?.toLongOrNull()
                     )
                 }
             }

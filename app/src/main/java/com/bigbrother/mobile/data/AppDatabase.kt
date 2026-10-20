@@ -193,7 +193,7 @@ interface TaskDao {
 
 @Database(
     entities = [GroupEntity::class, EventEntity::class, RecordEntity::class, NoteImageEntity::class, TaskEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -250,6 +250,11 @@ abstract class AppDatabase : RoomDatabase() {
                         "`taskType` TEXT NOT NULL DEFAULT 'Normal', " +
                         "`targetDateEpochDay` INTEGER)"
                 )
+            }
+        }
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `tasks` ADD COLUMN `tag` TEXT")
             }
         }
     }
