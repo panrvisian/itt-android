@@ -251,30 +251,37 @@ private fun TasksSection(
         tasks.partition { !it.isCompleted }
     }
     var activeDimension by remember { mutableStateOf(TaskFilterDimension.None) }
-    var activeFilter by remember { mutableStateOf<TaskFilter>(TaskFilter.All) }
+    var activeFilters by remember { mutableStateOf<Set<TaskFilter>>(emptySet()) }
     var showCompleted by rememberSaveable { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
 
-    val filteredPendingTasks = remember(pendingTasks, activeFilter) {
-        when (val filter = activeFilter) {
-            TaskFilter.All -> pendingTasks
-            is TaskFilter.TypeFilter -> pendingTasks.filter { it.taskType == filter.type }
-            is TaskFilter.EventFilter -> pendingTasks.filter { it.eventId == filter.eventId }
-            is TaskFilter.LocationFilter -> pendingTasks.filter { it.location == filter.location }
-            is TaskFilter.PersonFilter -> pendingTasks.filter { it.person == filter.person }
-            is TaskFilter.TagFilter -> pendingTasks.filter { it.tag == filter.tag }
+    fun toggleFilter(filter: TaskFilter) {
+        activeFilters = if (filter in activeFilters) {
+            activeFilters - filter
+        } else {
+            activeFilters + filter
         }
     }
 
-    val filteredCompletedTasks = remember(completedTasks, activeFilter) {
-        when (val filter = activeFilter) {
-            TaskFilter.All -> completedTasks
-            is TaskFilter.TypeFilter -> completedTasks.filter { it.taskType == filter.type }
-            is TaskFilter.EventFilter -> completedTasks.filter { it.eventId == filter.eventId }
-            is TaskFilter.LocationFilter -> completedTasks.filter { it.location == filter.location }
-            is TaskFilter.PersonFilter -> completedTasks.filter { it.person == filter.person }
-            is TaskFilter.TagFilter -> completedTasks.filter { it.tag == filter.tag }
+    fun matchesFilter(task: TaskEntity, filter: TaskFilter): Boolean {
+        return when (filter) {
+            TaskFilter.All -> true
+            is TaskFilter.TypeFilter -> task.taskType == filter.type
+            is TaskFilter.EventFilter -> task.eventId == filter.eventId
+            is TaskFilter.LocationFilter -> task.location?.split(',', ' ', '，', '、')?.map { it.trim() }?.contains(filter.location) == true
+            is TaskFilter.PersonFilter -> task.person?.split(',', ' ', '，', '、')?.map { it.trim() }?.contains(filter.person) == true
+            is TaskFilter.TagFilter -> task.tag?.split(',', ' ', '，', '、')?.map { it.trim() }?.contains(filter.tag) == true
         }
+    }
+
+    val filteredPendingTasks = remember(pendingTasks, activeFilters) {
+        if (activeFilters.isEmpty()) pendingTasks
+        else pendingTasks.filter { task -> activeFilters.all { filter -> matchesFilter(task, filter) } }
+    }
+
+    val filteredCompletedTasks = remember(completedTasks, activeFilters) {
+        if (activeFilters.isEmpty()) completedTasks
+        else completedTasks.filter { task -> activeFilters.all { filter -> matchesFilter(task, filter) } }
     }
 
     LazyColumn(
@@ -319,9 +326,27 @@ private fun TasksSection(
 
         if (tasks.isNotEmpty()) {
             item {
-                val locations = remember(tasks) { tasks.mapNotNull { it.location }.filter { it.isNotBlank() }.distinct() }
-                val people = remember(tasks) { tasks.mapNotNull { it.person }.filter { it.isNotBlank() }.distinct() }
-                val customTags = remember(tasks) { tasks.mapNotNull { it.tag }.filter { it.isNotBlank() }.distinct() }
+                val locations = remember(tasks) {
+                    tasks.mapNotNull { it.location }
+                        .flatMap { it.split(',', ' ', '，', '、') }
+                        .map { it.trim() }
+                        .filter { it.isNotBlank() }
+                        .distinct()
+                }
+                val people = remember(tasks) {
+                    tasks.mapNotNull { it.person }
+                        .flatMap { it.split(',', ' ', '，', '、') }
+                        .map { it.trim() }
+                        .filter { it.isNotBlank() }
+                        .distinct()
+                }
+                val customTags = remember(tasks) {
+                    tasks.mapNotNull { it.tag }
+                        .flatMap { it.split(',', ' ', '，', '、') }
+                        .map { it.trim() }
+                        .filter { it.isNotBlank() }
+                        .distinct()
+                }
                 val linkedEventIds = remember(tasks) { tasks.mapNotNull { it.eventId }.distinct() }
                 val linkedEvents = remember(linkedEventIds, events) { events.filter { it.id in linkedEventIds } }
 
@@ -335,12 +360,12 @@ private fun TasksSection(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         FilterChip(
-                            selected = activeFilter is TaskFilter.All && activeDimension == TaskFilterDimension.None,
+                            selected = activeFilters.isEmpty() && activeDimension == TaskFilterDimension.None,
                             onClick = {
                                 activeDimension = TaskFilterDimension.None
-                                activeFilter = TaskFilter.All
+                                activeFilters = emptySet()
                             },
-                            label = { Text("全部 (${tasks.size})") }
+                            label = { Text(if (activeFilters.isEmpty()) "全部 (${tasks.size})" else "重置全部 (${tasks.size})") }
                         )
 
                         FilterChip(
@@ -412,72 +437,62 @@ private fun TasksSection(
                             ) {
                                 when (activeDimension) {
                                     TaskFilterDimension.TaskType -> {
+                                        val normalFilter = TaskFilter.TypeFilter(TaskType.Normal)
+                                        val longFilter = TaskFilter.TypeFilter(TaskType.LongTerm)
+                                        val shortFilter = TaskFilter.TypeFilter(TaskType.ShortTerm)
+
                                         FilterChip(
-                                            selected = activeFilter == TaskFilter.TypeFilter(TaskType.Normal),
-                                            onClick = {
-                                                activeFilter = if (activeFilter == TaskFilter.TypeFilter(TaskType.Normal)) TaskFilter.All else TaskFilter.TypeFilter(TaskType.Normal)
-                                            },
+                                            selected = normalFilter in activeFilters,
+                                            onClick = { toggleFilter(normalFilter) },
                                             label = { Text("⚪ 普通待办") }
                                         )
                                         FilterChip(
-                                            selected = activeFilter == TaskFilter.TypeFilter(TaskType.LongTerm),
-                                            onClick = {
-                                                activeFilter = if (activeFilter == TaskFilter.TypeFilter(TaskType.LongTerm)) TaskFilter.All else TaskFilter.TypeFilter(TaskType.LongTerm)
-                                            },
+                                            selected = longFilter in activeFilters,
+                                            onClick = { toggleFilter(longFilter) },
                                             label = { Text("⏰ 长期(截止)") }
                                         )
                                         FilterChip(
-                                            selected = activeFilter == TaskFilter.TypeFilter(TaskType.ShortTerm),
-                                            onClick = {
-                                                activeFilter = if (activeFilter == TaskFilter.TypeFilter(TaskType.ShortTerm)) TaskFilter.All else TaskFilter.TypeFilter(TaskType.ShortTerm)
-                                            },
+                                            selected = shortFilter in activeFilters,
+                                            onClick = { toggleFilter(shortFilter) },
                                             label = { Text("📅 短期(预计)") }
                                         )
                                     }
                                     TaskFilterDimension.Event -> {
                                         linkedEvents.forEach { event ->
-                                            val isSelected = activeFilter == TaskFilter.EventFilter(event.id)
+                                            val filter = TaskFilter.EventFilter(event.id)
                                             FilterChip(
-                                                selected = isSelected,
-                                                onClick = {
-                                                    activeFilter = if (isSelected) TaskFilter.All else TaskFilter.EventFilter(event.id)
-                                                },
+                                                selected = filter in activeFilters,
+                                                onClick = { toggleFilter(filter) },
                                                 label = { Text("📌 ${event.name}") }
                                             )
                                         }
                                     }
                                     TaskFilterDimension.Location -> {
                                         locations.forEach { loc ->
-                                            val isSelected = activeFilter == TaskFilter.LocationFilter(loc)
+                                            val filter = TaskFilter.LocationFilter(loc)
                                             FilterChip(
-                                                selected = isSelected,
-                                                onClick = {
-                                                    activeFilter = if (isSelected) TaskFilter.All else TaskFilter.LocationFilter(loc)
-                                                },
+                                                selected = filter in activeFilters,
+                                                onClick = { toggleFilter(filter) },
                                                 label = { Text("📍 $loc") }
                                             )
                                         }
                                     }
                                     TaskFilterDimension.Person -> {
                                         people.forEach { person ->
-                                            val isSelected = activeFilter == TaskFilter.PersonFilter(person)
+                                            val filter = TaskFilter.PersonFilter(person)
                                             FilterChip(
-                                                selected = isSelected,
-                                                onClick = {
-                                                    activeFilter = if (isSelected) TaskFilter.All else TaskFilter.PersonFilter(person)
-                                                },
+                                                selected = filter in activeFilters,
+                                                onClick = { toggleFilter(filter) },
                                                 label = { Text("👤 $person") }
                                             )
                                         }
                                     }
                                     TaskFilterDimension.Tag -> {
                                         customTags.forEach { tag ->
-                                            val isSelected = activeFilter == TaskFilter.TagFilter(tag)
+                                            val filter = TaskFilter.TagFilter(tag)
                                             FilterChip(
-                                                selected = isSelected,
-                                                onClick = {
-                                                    activeFilter = if (isSelected) TaskFilter.All else TaskFilter.TagFilter(tag)
-                                                },
+                                                selected = filter in activeFilters,
+                                                onClick = { toggleFilter(filter) },
                                                 label = { Text("🏷️ $tag") }
                                             )
                                         }
@@ -654,13 +669,13 @@ internal fun TaskItemCard(
                         }
                     }
 
-                    if (!task.location.isNullOrBlank()) {
+                    task.location?.split(',', ' ', '，', '、')?.map { it.trim() }?.filter { it.isNotBlank() }?.forEach { loc ->
                         Surface(
                             shape = RoundedCornerShape(6.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHighest
                         ) {
                             Text(
-                                text = "📍 ${task.location}",
+                                text = "📍 $loc",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -668,13 +683,13 @@ internal fun TaskItemCard(
                         }
                     }
 
-                    if (!task.person.isNullOrBlank()) {
+                    task.person?.split(',', ' ', '，', '、')?.map { it.trim() }?.filter { it.isNotBlank() }?.forEach { p ->
                         Surface(
                             shape = RoundedCornerShape(6.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHighest
                         ) {
                             Text(
-                                text = "👤 ${task.person}",
+                                text = "👤 $p",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -682,13 +697,13 @@ internal fun TaskItemCard(
                         }
                     }
 
-                    if (!task.tag.isNullOrBlank()) {
+                    task.tag?.split(',', ' ', '，', '、')?.map { it.trim() }?.filter { it.isNotBlank() }?.forEach { t ->
                         Surface(
                             shape = RoundedCornerShape(6.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHighest
                         ) {
                             Text(
-                                text = "🏷️ ${task.tag}",
+                                text = "🏷️ $t",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -753,6 +768,26 @@ internal fun TaskItemCard(
             }
         }
     }
+}
+
+private fun toggleItemInCsv(currentStr: String, item: String): String {
+    val items = currentStr.split(',', ' ', '，', '、')
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+        .toMutableList()
+    if (items.contains(item)) {
+        items.remove(item)
+    } else {
+        items.add(item)
+    }
+    return items.joinToString(", ")
+}
+
+private fun isItemInCsv(currentStr: String, item: String): Boolean {
+    return currentStr.split(',', ' ', '，', '、')
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+        .contains(item)
 }
 
 @Composable
@@ -881,11 +916,11 @@ private fun TaskEditDialog(
                     }
                 }
 
-                Text("关联地点：", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("关联地点（可多选）：", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(
                     value = location,
                     onValueChange = { location = it },
-                    placeholder = { Text("如：图书馆 / 办公室 / 健身房") },
+                    placeholder = { Text("如：图书馆, 办公室") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -895,20 +930,21 @@ private fun TaskEditDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         existingLocations.forEach { loc ->
+                            val selected = isItemInCsv(location, loc)
                             FilterChip(
-                                selected = location == loc,
-                                onClick = { location = loc },
+                                selected = selected,
+                                onClick = { location = toggleItemInCsv(location, loc) },
                                 label = { Text(loc) }
                             )
                         }
                     }
                 }
 
-                Text("关联人物：", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("关联人物（可多选）：", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(
                     value = person,
                     onValueChange = { person = it },
-                    placeholder = { Text("如：张三 / 导师 / 组长") },
+                    placeholder = { Text("如：张三, 导师") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -918,20 +954,21 @@ private fun TaskEditDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         existingPeople.forEach { p ->
+                            val selected = isItemInCsv(person, p)
                             FilterChip(
-                                selected = person == p,
-                                onClick = { person = p },
+                                selected = selected,
+                                onClick = { person = toggleItemInCsv(person, p) },
                                 label = { Text(p) }
                             )
                         }
                     }
                 }
 
-                Text("自定义标签：", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("自定义标签（可多选）：", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(
                     value = tag,
                     onValueChange = { tag = it },
-                    placeholder = { Text("如：重要 / 紧急 / 灵感 / 购物") },
+                    placeholder = { Text("如：重要, 紧急") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -941,9 +978,10 @@ private fun TaskEditDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         existingTags.forEach { t ->
+                            val selected = isItemInCsv(tag, t)
                             FilterChip(
-                                selected = tag == t,
-                                onClick = { tag = t },
+                                selected = selected,
+                                onClick = { tag = toggleItemInCsv(tag, t) },
                                 label = { Text("🏷️ $t") }
                             )
                         }
