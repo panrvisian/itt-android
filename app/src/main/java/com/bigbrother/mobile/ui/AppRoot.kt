@@ -4942,79 +4942,15 @@ private fun RecordEditorDialog(
                 if (sortedEvents.isEmpty()) {
                     Text("请先创建事件", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
-                    Text("事件")
-                    Card(shape = MaterialTheme.shapes.medium, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = LocalComponentAlpha.current))) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                            Text("当前选择", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                selectedEvent?.name ?: "未选择事件",
-                                style = MaterialTheme.typography.titleSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (selectedGroupName.isNotBlank()) {
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(selectedGroupName, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-
-                    Card(shape = MaterialTheme.shapes.medium, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = LocalComponentAlpha.current))) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 230.dp)
-                                .stopParentScrollAtBounds().verticalScroll(rememberScrollState())
-                                .padding(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            if (!showingEventList) {
-                                Text("先选择分组", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
-                                groupIdsWithEvents.forEach { groupId ->
-                                    val group = groupById[groupId]
-                                    val count = eventsByGroup[groupId].orEmpty().size
-                                    TextButton(
-                                        onClick = {
-                                            selectedGroupId = groupId
-                                            showingEventList = true
-                                        },
-                                        modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
-                                    ) {
-                                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                            Box(modifier = Modifier.size(12.dp).background(colorFromArgb(group?.colorArgb ?: 0xFF9E9E9E.toInt()), shape = RoundedCornerShape(99.dp)))
-                                            Spacer(modifier = Modifier.width(10.dp))
-                                            Text(group?.name ?: "未分组", modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Start)
-                                            Text("$count 个", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                    }
-                                }
-                            } else {
-                                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    TextButton(onClick = { showingEventList = false }, modifier = Modifier.weight(1f)) { Text("返回分组") }
-                                    Text(groupById[selectedGroupId]?.name ?: "未分组", color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                eventsByGroup[selectedGroupId].orEmpty().forEach { event ->
-                                    TextButton(
-                                        onClick = { selectedEventId = event.id },
-                                        modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
-                                    ) {
-                                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                            RadioButton(selected = selectedEventId == event.id, onClick = { selectedEventId = event.id })
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(
-                                                if (event.isFavorite) "★ ${event.name}" else event.name,
-                                                modifier = Modifier.weight(1f),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                textAlign = TextAlign.Start
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    Text("选择事件：", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    UnifiedEventSelector(
+                        selectedEventId = selectedEventId,
+                        sortedEvents = sortedEvents,
+                        groups = groups,
+                        groupById = groupById,
+                        allowUnlinked = false,
+                        onEventSelect = { if (it != null) selectedEventId = it }
+                    )
 
                     Text("开始")
                     TimeAdjustRow(
