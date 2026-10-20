@@ -218,6 +218,14 @@ fun NotesScreen(
     }
 }
 
+sealed interface TaskFilter {
+    object All : TaskFilter
+    data class TypeFilter(val type: TaskType) : TaskFilter
+    data class EventFilter(val eventId: String) : TaskFilter
+    data class LocationFilter(val location: String) : TaskFilter
+    data class PersonFilter(val person: String) : TaskFilter
+}
+
 @Composable
 private fun TasksSection(
     viewModel: MainViewModel,
@@ -230,8 +238,29 @@ private fun TasksSection(
     val (pendingTasks, completedTasks) = remember(tasks) {
         tasks.partition { !it.isCompleted }
     }
+    var activeFilter by remember { mutableStateOf<TaskFilter>(TaskFilter.All) }
     var showCompleted by rememberSaveable { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
+
+    val filteredPendingTasks = remember(pendingTasks, activeFilter) {
+        when (val filter = activeFilter) {
+            TaskFilter.All -> pendingTasks
+            is TaskFilter.TypeFilter -> pendingTasks.filter { it.taskType == filter.type }
+            is TaskFilter.EventFilter -> pendingTasks.filter { it.eventId == filter.eventId }
+            is TaskFilter.LocationFilter -> pendingTasks.filter { it.location == filter.location }
+            is TaskFilter.PersonFilter -> pendingTasks.filter { it.person == filter.person }
+        }
+    }
+
+    val filteredCompletedTasks = remember(completedTasks, activeFilter) {
+        when (val filter = activeFilter) {
+            TaskFilter.All -> completedTasks
+            is TaskFilter.TypeFilter -> completedTasks.filter { it.taskType == filter.type }
+            is TaskFilter.EventFilter -> completedTasks.filter { it.eventId == filter.eventId }
+            is TaskFilter.LocationFilter -> completedTasks.filter { it.location == filter.location }
+            is TaskFilter.PersonFilter -> completedTasks.filter { it.person == filter.person }
+        }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -252,7 +281,7 @@ private fun TasksSection(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "我的待办 (${pendingTasks.size})",
+                    text = "我的待办 (${filteredPendingTasks.size})",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -273,7 +302,79 @@ private fun TasksSection(
             }
         }
 
-        if (pendingTasks.isEmpty()) {
+        if (tasks.isNotEmpty()) {
+            item {
+                val locations = remember(tasks) { tasks.mapNotNull { it.location }.filter { it.isNotBlank() }.distinct() }
+                val people = remember(tasks) { tasks.mapNotNull { it.person }.filter { it.isNotBlank() }.distinct() }
+                val linkedEventIds = remember(tasks) { tasks.mapNotNull { it.eventId }.distinct() }
+                val linkedEvents = remember(linkedEventIds, events) { events.filter { it.id in linkedEventIds } }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilterChip(
+                        selected = activeFilter is TaskFilter.All,
+                        onClick = { activeFilter = TaskFilter.All },
+                        label = { Text("全部 (${tasks.size})") }
+                    )
+
+                    FilterChip(
+                        selected = activeFilter == TaskFilter.TypeFilter(TaskType.LongTerm),
+                        onClick = {
+                            activeFilter = if (activeFilter == TaskFilter.TypeFilter(TaskType.LongTerm)) TaskFilter.All else TaskFilter.TypeFilter(TaskType.LongTerm)
+                        },
+                        label = { Text("⏰ 长期(截止)") }
+                    )
+
+                    FilterChip(
+                        selected = activeFilter == TaskFilter.TypeFilter(TaskType.ShortTerm),
+                        onClick = {
+                            activeFilter = if (activeFilter == TaskFilter.TypeFilter(TaskType.ShortTerm)) TaskFilter.All else TaskFilter.TypeFilter(TaskType.ShortTerm)
+                        },
+                        label = { Text("📅 短期(预计)") }
+                    )
+
+                    linkedEvents.forEach { event ->
+                        val isSelected = activeFilter == TaskFilter.EventFilter(event.id)
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                activeFilter = if (isSelected) TaskFilter.All else TaskFilter.EventFilter(event.id)
+                            },
+                            label = { Text("📌 ${event.name}") }
+                        )
+                    }
+
+                    locations.forEach { loc ->
+                        val isSelected = activeFilter == TaskFilter.LocationFilter(loc)
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                activeFilter = if (isSelected) TaskFilter.All else TaskFilter.LocationFilter(loc)
+                            },
+                            label = { Text("📍 $loc") }
+                        )
+                    }
+
+                    people.forEach { person ->
+                        val isSelected = activeFilter == TaskFilter.PersonFilter(person)
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                activeFilter = if (isSelected) TaskFilter.All else TaskFilter.PersonFilter(person)
+                            },
+                            label = { Text("👤 $person") }
+                        )
+                    }
+                }
+            }
+        }
+
+        if (filteredPendingTasks.isEmpty()) {
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -285,7 +386,7 @@ private fun TasksSection(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "暂无未完成待办，点击右上角新建",
+                            text = if (tasks.isEmpty()) "暂无未完成待办，点击右上角新建" else "当前分类下暂无匹配待办",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -293,7 +394,7 @@ private fun TasksSection(
                 }
             }
         } else {
-            items(pendingTasks, key = { it.id }) { task ->
+            items(filteredPendingTasks, key = { it.id }) { task ->
                 val event = task.eventId?.let { eventMap[it] }
                 TaskItemCard(
                     task = task,
@@ -313,7 +414,7 @@ private fun TasksSection(
             }
         }
 
-        if (completedTasks.isNotEmpty()) {
+        if (filteredCompletedTasks.isNotEmpty()) {
             item {
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(
@@ -325,7 +426,7 @@ private fun TasksSection(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "已完成 (${completedTasks.size})",
+                        text = "已完成 (${filteredCompletedTasks.size})",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
@@ -339,7 +440,7 @@ private fun TasksSection(
             }
 
             if (showCompleted) {
-                items(completedTasks, key = { it.id }) { task ->
+                items(filteredCompletedTasks, key = { it.id }) { task ->
                     val event = task.eventId?.let { eventMap[it] }
                     TaskItemCard(
                         task = task,
