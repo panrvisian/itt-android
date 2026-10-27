@@ -879,10 +879,11 @@ class AppRepository(
         tasksDao.deleteById(taskId)
     }
 
-    suspend fun startTaskAsEvent(taskId: String): String = database.withTransaction {
+    suspend fun startTaskAsEvent(taskId: String, customEventId: String? = null): String = database.withTransaction {
         val task = tasksDao.getById(taskId) ?: error("task not found")
         val allEvents = eventsDao.getAllOnce().filter { !it.isDeleted }
-        val targetEvent = (task.eventId?.let { id -> allEvents.firstOrNull { it.id == id } })
+        val targetEventId = customEventId ?: task.eventId
+        val targetEvent = (targetEventId?.let { id -> allEvents.firstOrNull { it.id == id } })
             ?: allEvents.firstOrNull { it.isFavorite }
             ?: allEvents.firstOrNull()
             ?: error("no available event found")

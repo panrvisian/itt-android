@@ -466,10 +466,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun startTaskAsEvent(taskId: String) {
+    fun startTaskAsEvent(taskId: String, customEventId: String? = null) {
         viewModelScope.launch {
-            repository.startTaskAsEvent(taskId)
-            _selectedTab.value = AppTab.Home
+            repository.startTaskAsEvent(taskId, customEventId)
             showToast("已启动任务打卡！")
         }
     }

@@ -594,6 +594,13 @@ fun AppRoot(
         null
     }
 
+    LaunchedEffect(selectedTab) {
+        val page = tabs.indexOf(selectedTab).coerceAtLeast(0)
+        if (pagerState.currentPage != page) {
+            pagerState.scrollToPage(page)
+        }
+    }
+
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.targetPage }
             .distinctUntilChanged()

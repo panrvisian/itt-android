@@ -137,6 +137,7 @@ fun NotesScreen(
     var selectedSection by rememberSaveable { mutableIntStateOf(0) }
     var showCreateTaskDialog by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<TaskEntity?>(null) }
+    var unlinkedTaskToStart by remember { mutableStateOf<TaskEntity?>(null) }
 
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
@@ -168,7 +169,8 @@ fun NotesScreen(
                     events = events,
                     tasks = tasks,
                     onAddTask = { showCreateTaskDialog = true },
-                    onEditTask = { editingTask = it }
+                    onEditTask = { editingTask = it },
+                    onStartUnlinkedTask = { unlinkedTaskToStart = it }
                 )
             } else {
                 NotesSection(
@@ -182,6 +184,42 @@ fun NotesScreen(
                     statusBarTop = 0.dp,
                     onRegisterOnboardingTarget = onRegisterOnboardingTarget
                 )
+            }
+        }
+    }
+
+    if (unlinkedTaskToStart != null) {
+        val task = unlinkedTaskToStart!!
+        val groupById = remember(groups) { groups.associateBy { it.id } }
+
+        SimpleDialog(
+            title = "启动打卡 · 请选择事件",
+            onDismiss = { unlinkedTaskToStart = null }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "待办“${task.title}”未关联事件，请选择本次要启动打卡的事件：",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                UnifiedEventSelector(
+                    selectedEventId = "",
+                    sortedEvents = events,
+                    groups = groups,
+                    groupById = groupById,
+                    allowUnlinked = false,
+                    onEventSelect = { selectedId ->
+                        if (!selectedId.isNullOrBlank()) {
+                            viewModel.startTaskAsEvent(task.id, customEventId = selectedId)
+                            unlinkedTaskToStart = null
+                        }
+                    }
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { unlinkedTaskToStart = null }) {
+                        Text("取消")
+                    }
+                }
             }
         }
     }
@@ -244,7 +282,8 @@ private fun TasksSection(
     events: List<EventEntity>,
     tasks: List<TaskEntity>,
     onAddTask: () -> Unit,
-    onEditTask: (TaskEntity) -> Unit
+    onEditTask: (TaskEntity) -> Unit,
+    onStartUnlinkedTask: (TaskEntity) -> Unit
 ) {
     val eventMap = remember(events) { events.associateBy { it.id } }
     val (pendingTasks, completedTasks) = remember(tasks) {
@@ -537,7 +576,11 @@ private fun TasksSection(
                         viewModel.toggleTaskCompleted(task.id)
                     },
                     onStartEvent = {
-                        viewModel.startTaskAsEvent(task.id)
+                        if (task.eventId.isNullOrBlank()) {
+                            onStartUnlinkedTask(task)
+                        } else {
+                            viewModel.startTaskAsEvent(task.id)
+                        }
                     },
                     onDelete = {
                         viewModel.deleteTask(task.id)
