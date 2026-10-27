@@ -3,6 +3,7 @@ package com.bigbrother.mobile.data
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import com.bigbrother.mobile.BigBrotherApp
@@ -29,7 +30,15 @@ class IttForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val notification = IttNotificationHelper.buildOngoingNotification(this, emptyList())
         runCatching {
-            startForeground(IttNotificationHelper.NOTIFICATION_ID, notification)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    IttNotificationHelper.NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } else {
+                startForeground(IttNotificationHelper.NOTIFICATION_ID, notification)
+            }
         }
 
         observeAppStateAndScheduleReminders()
