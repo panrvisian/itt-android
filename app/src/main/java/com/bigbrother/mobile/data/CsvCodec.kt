@@ -57,6 +57,13 @@ object CsvCodec {
         sb.appendLine("semester_date,${dateFormatter.format(s.semesterStartDate)}")
         sb.appendLine("week_start,${s.weekStartDay.value}")
         sb.appendLine("semester_weeks,${s.semesterWeeks}")
+        sb.appendLine("wallpaper_mode,${csvField(s.wallpaperMode.name.lowercase())}")
+        sb.appendLine("wallpaper_solid_color,${s.wallpaperSolidColorArgb}")
+        sb.appendLine("component_alpha,${s.componentAlpha}")
+        sb.appendLine("glass_effect,${s.glassEffectEnabled}")
+        sb.appendLine("wallpaper_blur_radius,${s.wallpaperBlurRadius}")
+        sb.appendLine("ongoing_notification,${s.ongoingNotificationEnabled}")
+        sb.appendLine("inactivity_reminder,${s.inactivityReminderEnabled}")
         sb.appendLine("[GROUPS]")
         sb.appendLine("id,name,color,is_system,deleted")
         bundle.groups.forEach { g ->
@@ -68,7 +75,7 @@ object CsvCodec {
             sb.appendLine(listOf(e.id, e.groupId, e.name, e.isDeleted.toString(), e.isFavorite.toString(), e.sortOrder.toString()).joinToString(",") { csvField(it) })
         }
         sb.appendLine("[RECORDS]")
-        sb.appendLine("id,event_id,start,end,is_continuation,event_name,group_id,group_name,group_color,note")
+        sb.appendLine("id,event_id,start,end,is_continuation,event_name,group_id,group_name,group_color,note,task_id")
         bundle.records.forEach { r ->
             sb.appendLine(
                 listOf(
@@ -81,7 +88,8 @@ object CsvCodec {
                     r.groupIdSnapshot,
                     r.groupNameSnapshot,
                     r.groupColorArgbSnapshot.toString(),
-                    r.noteText
+                    r.noteText,
+                    r.taskId.orEmpty()
                 ).joinToString(",") { csvField(it) }
             )
         }
@@ -167,7 +175,8 @@ object CsvCodec {
                             groupIdSnapshot = parts.getOrNull(6) ?: group?.id ?: event?.groupId.orEmpty(),
                             groupNameSnapshot = parts.getOrNull(7) ?: group?.name ?: "未分组",
                             groupColorArgbSnapshot = parts.getOrNull(8)?.toIntOrNull() ?: group?.colorArgb ?: 0xFF9E9E9E.toInt(),
-                            noteText = parts.getOrNull(9) ?: ""
+                            noteText = parts.getOrNull(9) ?: "",
+                            taskId = parts.getOrNull(10)?.ifBlank { null }
                         )
                     }
                 }
@@ -244,6 +253,31 @@ object CsvCodec {
             "semester_date" -> settings.copy(semesterStartDate = LocalDate.parse(parts[1], dateFormatter))
             "week_start" -> settings.copy(weekStartDay = DayOfWeek.of(parts[1].toIntOrNull() ?: settings.weekStartDay.value))
             "semester_weeks" -> settings.copy(semesterWeeks = parts[1].toIntOrNull() ?: settings.semesterWeeks)
+            "wallpaper_mode" -> settings.copy(
+                wallpaperMode = when (parts[1].lowercase()) {
+                    "image" -> WallpaperMode.Image
+                    "solid" -> WallpaperMode.Solid
+                    else -> WallpaperMode.Default
+                }
+            )
+            "wallpaper_solid_color" -> settings.copy(
+                wallpaperSolidColorArgb = parts[1].toIntOrNull() ?: settings.wallpaperSolidColorArgb
+            )
+            "component_alpha" -> settings.copy(
+                componentAlpha = parts[1].toFloatOrNull()?.coerceIn(0f, 1f) ?: settings.componentAlpha
+            )
+            "glass_effect" -> settings.copy(
+                glassEffectEnabled = parseBool(parts[1]) ?: settings.glassEffectEnabled
+            )
+            "wallpaper_blur_radius" -> settings.copy(
+                wallpaperBlurRadius = parts[1].toFloatOrNull()?.coerceIn(0f, 40f) ?: settings.wallpaperBlurRadius
+            )
+            "ongoing_notification" -> settings.copy(
+                ongoingNotificationEnabled = parseBool(parts[1]) ?: settings.ongoingNotificationEnabled
+            )
+            "inactivity_reminder" -> settings.copy(
+                inactivityReminderEnabled = parseBool(parts[1]) ?: settings.inactivityReminderEnabled
+            )
             else -> settings
         }
     }
@@ -255,13 +289,13 @@ object CsvCodec {
     }
 
     private fun mapFont(value: String): FontScaleMode = when (value.lowercase()) {
-        "extra_small" -> FontScaleMode.ExtraSmall
+        "extra_small", "extrasmall" -> FontScaleMode.ExtraSmall
         "small" -> FontScaleMode.Small
         "compact" -> FontScaleMode.Compact
-        "medium" -> FontScaleMode.System
+        "medium", "system" -> FontScaleMode.System
         "large" -> FontScaleMode.Large
         "xlarge" -> FontScaleMode.XLarge
-        "extra_large" -> FontScaleMode.ExtraLarge
+        "extra_large", "extralarge" -> FontScaleMode.ExtraLarge
         else -> FontScaleMode.System
     }
 

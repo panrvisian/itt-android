@@ -193,7 +193,7 @@ interface TaskDao {
 
 @Database(
     entities = [GroupEntity::class, EventEntity::class, RecordEntity::class, NoteImageEntity::class, TaskEntity::class],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -255,6 +255,17 @@ abstract class AppDatabase : RoomDatabase() {
         val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `tasks` ADD COLUMN `tag` TEXT")
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `records` ADD COLUMN `taskId` TEXT")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_records_startTime` ON `records` (`startTime`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_records_endTime` ON `records` (`endTime`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_records_eventId` ON `records` (`eventId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_records_taskId` ON `records` (`taskId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_note_images_recordId` ON `note_images` (`recordId`)")
             }
         }
     }

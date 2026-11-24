@@ -19,7 +19,14 @@
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="specialUse"
-            tools:ignore="ForegroundServicePermission" />
+            tools:ignore="ForegroundServicePermission">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Ongoing timer status notification and idle tracking reminders" />
+        </service>
+        <receiver
+            android:name=".data.InactivityReminderReceiver"
+            android:exported="false" />
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"

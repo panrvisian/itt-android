@@ -8,7 +8,7 @@
 - 应用：ITT（Individual Time Trial）
 - 技术栈：Kotlin、Jetpack Compose Material3、MiuiX、Room、DataStore、ViewModel + Repository
 - Android 配置：applicationId `com.bigbrother.mobile`，minSdk 31，targetSdk 37，compileSdk 37
-- 当前正式版本：`versionName = "2.11"`，`versionCode = 16`
+- 当前版本：`versionName = "2.25"`，`versionCode = 30`（Room 数据库版本 6，含 `MIGRATION_1_2` ~ `MIGRATION_5_6`）
 - 当前开发分支：`ui`，基于 `main` 的 `78a1963`
 - UI 改动只在 `ui` 分支提交，完成阶段性验收后再通过 Pull Request 合入 `main`
 - `origin`：`git@github.com:panrvisian/itt-android.git`
@@ -73,7 +73,13 @@ SDK Manager 必须安装：Android SDK Platform 37.0、Android SDK Build Tools 3
 - `data/SettingsStore.kt`：应用设置 DataStore
 - `domain/StatsCalculator.kt`：统计范围、事件统计和分组时长统计
 - `ui/AppViewModel.kt`：界面状态及 Repository 调用入口
-- `ui/AppRoot.kt`：首页、时间轴、统计、设置和主要弹窗
+- `ui/AppRoot.kt`：顶层导航外壳、`HorizontalPager`、按帧启动预加载、新手引导与全局 Toast
+- `ui/HomeScreen.kt`：首页顶栏、仪表盘状态卡、进行中列表、横向分组选择栏与事件网格
+- `ui/TimelineScreen.kt`：时间轴比例/紧凑视图、多指锚点缩放手势、重叠轨道布局与点选填补弹窗
+- `ui/StatsScreen.kt`：统计汇总卡、分组/事件下钻饼图、事件排行与标签分类检索
+- `ui/SettingsScreen.kt`：设置主页、二级视差覆盖页、主题/壁纸编辑器、按时间段导出与灾备恢复卡片
+- `ui/AppDialogs.kt`：`UnifiedEventSelector`、记录详情/编辑/补录/克隆弹窗、时间滚轮与通用 UI 辅助函数
+- `data/InactivityReminderReceiver.kt`：基于 `AlarmManager`（`setAndAllowWhileIdle`）的 Doze 兼容渐进闲置提醒调度器与广播接收器
 - `ui/AppBottomBar.kt`：统一使用 MiuiX 固态导航栏或官方示例适配的悬浮液态玻璃导航栏
 - `ui/Miuix*.kt`：基于 Apache-2.0 的 compose-miuix-ui `v0.9.2` / AndroidLiquidGlass 示例，提供底栏阻尼拖动、内容遮罩、Backdrop、折射、色散和高光
 - `ui/NoteScreens.kt`：备注列表、查看和编辑界面
@@ -87,9 +93,10 @@ SDK Manager 必须安装：Android SDK Platform 37.0、Android SDK Build Tools 3
 
 ### 2. Room 与备注文件
 
-- Room 当前版本为 2，数据库文件名为 `big_brother_mobile.db`。
-- `AppContainer` 注册 `MIGRATION_1_2`，同时保留 `fallbackToDestructiveMigration()`；以后升级数据库时必须优先补充明确迁移，避免意外清空用户数据。
-- `MIGRATION_1_2` 为 `records` 增加非空 `noteText` 字段，并创建 `note_images` 表。
+- Room 当前版本为 6，数据库文件名为 `big_brother_mobile.db`。
+- `AppContainer` 注册 `MIGRATION_1_2` ~ `MIGRATION_5_6`；`MIGRATION_5_6` 为 `records` 新增可选 `taskId` 外键列，并在 `records(startTime, endTime, eventId, taskId)` 与 `note_images(recordId)` 上建立 SQL 索引。以后升级数据库时必须优先补充明确迁移，避免意外清空用户数据。
+- `RecordEntity.taskId` 关联从待办启动的打卡记录；跨天切分与记录编辑均保留 `taskId`，清单页按 `taskId` 汇总并显示待办累计投入时长。
+- ZIP 导出/导入与 `AutoBackupStore` 自动快照全部采用流式读写（`writeZipToStream` / `importFromStream`）加临时文件原子替换，避免大量备注图片触发 OOM；备份与快照完整包含 `[TASKS]` 与全部 `[ANDROID]` 设置项。
 - `NoteImageEntity` 只保存 recordId、文件名和排序；图片二进制不写入数据库。
 - `RecordEntity` 保存事件和分组名称、分组 ID、颜色快照；重命名事件、重命名分组、修改分组颜色或移动事件时，Repository 会同步已有记录快照。
 - 已保存图片目录：`filesDir/notes/<recordId>/<fileName>`

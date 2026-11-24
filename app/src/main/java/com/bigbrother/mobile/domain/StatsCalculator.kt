@@ -3,6 +3,7 @@ package com.bigbrother.mobile.domain
 import com.bigbrother.mobile.data.EventEntity
 import com.bigbrother.mobile.data.RecordEntity
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -46,7 +47,7 @@ object StatsCalculator {
         val eventMap = events.associateBy { it.id }
         val statMap = linkedMapOf<String, MutableBuilder>()
         val groupStatMap = linkedMapOf<String, MutableGroupBuilder>()
-        val uniqueMinutes = mutableSetOf<Long>()
+        val intervals = mutableListOf<Pair<Long, Long>>()
         val activeDays = mutableSetOf<LocalDate>()
 
         for (record in records) {
@@ -57,7 +58,7 @@ object StatsCalculator {
             if (clippedEnd <= clippedStart) continue
 
             val durationMillis = clippedEnd - clippedStart
-            val recordDay = TimeUtils.toLocalDate(clippedStart)
+            val recordDay = Instant.ofEpochMilli(clippedStart).atZone(zoneId).toLocalDate()
             activeDays += recordDay
 
             val entry = statMap.getOrPut(record.eventId) {
@@ -82,9 +83,7 @@ object StatsCalculator {
             groupEventEntry.totalMillis += durationMillis
             groupEventEntry.daySet += recordDay
 
-            val minuteStart = clippedStart / 60000L
-            val minuteEnd = (clippedEnd + 59999L) / 60000L
-            for (m in minuteStart until minuteEnd) uniqueMinutes += m
+            intervals += clippedStart to clippedEnd
         }
 
         val items = statMap.values
@@ -108,10 +107,30 @@ object StatsCalculator {
         return StatsResult(
             items = items,
             groups = groups,
-            uniqueTotal = Duration.ofMinutes(uniqueMinutes.size.toLong()),
+            uniqueTotal = Duration.ofMillis(mergeIntervalsTotalMillis(intervals)),
             sumTotal = Duration.ofMillis(items.sumOf { it.total.toMillis() }),
             activeDays = activeDays.size
         )
+    }
+
+    internal fun mergeIntervalsTotalMillis(intervals: List<Pair<Long, Long>>): Long {
+        if (intervals.isEmpty()) return 0L
+        val sorted = intervals.sortedWith(compareBy<Pair<Long, Long>> { it.first }.thenBy { it.second })
+        var total = 0L
+        var currentStart = sorted[0].first
+        var currentEnd = sorted[0].second
+        for (i in 1 until sorted.size) {
+            val (start, end) = sorted[i]
+            if (start <= currentEnd) {
+                if (end > currentEnd) currentEnd = end
+            } else {
+                total += currentEnd - currentStart
+                currentStart = start
+                currentEnd = end
+            }
+        }
+        total += currentEnd - currentStart
+        return total
     }
 
     fun rangeFor(kind: StatsRangeKind, anchorDate: LocalDate, semesterStart: LocalDate, weekStartDay: java.time.DayOfWeek, semesterWeeks: Int): Pair<Long, Long> {

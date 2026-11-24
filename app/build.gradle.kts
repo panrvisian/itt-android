@@ -60,6 +60,7 @@ dependencies {
     implementation("top.yukonga.miuix.kmp:miuix-blur-android:0.9.2")
     implementation("top.yukonga.miuix.kmp:miuix-squircle-android:0.9.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    testImplementation("junit:junit:4.13.2")
 }
 
 

@@ -127,6 +127,7 @@ fun NotesScreen(
     groups: List<GroupEntity>,
     events: List<EventEntity>,
     tasks: List<TaskEntity>,
+    taskDurationsMs: Map<String, Long> = emptyMap(),
     contentActive: Boolean,
     contentLoaded: Boolean,
     date: LocalDate,
@@ -168,6 +169,7 @@ fun NotesScreen(
                     viewModel = viewModel,
                     events = events,
                     tasks = tasks,
+                    taskDurationsMs = taskDurationsMs,
                     onAddTask = { showCreateTaskDialog = true },
                     onEditTask = { editingTask = it },
                     onStartUnlinkedTask = { unlinkedTaskToStart = it }
@@ -281,6 +283,7 @@ private fun TasksSection(
     viewModel: MainViewModel,
     events: List<EventEntity>,
     tasks: List<TaskEntity>,
+    taskDurationsMs: Map<String, Long>,
     onAddTask: () -> Unit,
     onEditTask: (TaskEntity) -> Unit,
     onStartUnlinkedTask: (TaskEntity) -> Unit
@@ -570,6 +573,7 @@ private fun TasksSection(
                 TaskItemCard(
                     task = task,
                     event = event,
+                    investedMillis = taskDurationsMs[task.id] ?: 0L,
                     onClick = { onEditTask(task) },
                     onToggle = {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -620,6 +624,7 @@ private fun TasksSection(
                     TaskItemCard(
                         task = task,
                         event = event,
+                        investedMillis = taskDurationsMs[task.id] ?: 0L,
                         onClick = { onEditTask(task) },
                         onToggle = {
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -642,6 +647,7 @@ private fun TasksSection(
 internal fun TaskItemCard(
     task: TaskEntity,
     event: EventEntity?,
+    investedMillis: Long = 0L,
     onClick: () -> Unit,
     onToggle: () -> Unit,
     onStartEvent: () -> Unit,
@@ -707,6 +713,24 @@ internal fun TaskItemCard(
                                 text = "📌 ${event.name}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
+                    if (investedMillis >= 60_000L) {
+                        val totalMinutes = investedMillis / 60_000L
+                        val hours = totalMinutes / 60L
+                        val mins = totalMinutes % 60L
+                        val durationText = if (hours > 0) "${hours}h ${mins}m" else "${mins}m"
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+                        ) {
+                            Text(
+                                text = "⏱️ $durationText",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }

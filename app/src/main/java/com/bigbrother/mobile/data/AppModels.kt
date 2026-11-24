@@ -1,6 +1,7 @@
 package com.bigbrother.mobile.data
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -90,7 +91,15 @@ data class EventEntity(
     val sortOrder: Int = 0
 )
 
-@Entity(tableName = "records")
+@Entity(
+    tableName = "records",
+    indices = [
+        Index(value = ["startTime"]),
+        Index(value = ["endTime"]),
+        Index(value = ["eventId"]),
+        Index(value = ["taskId"])
+    ]
+)
 data class RecordEntity(
     @PrimaryKey val id: String = newId(),
     val eventId: String,
@@ -101,10 +110,14 @@ data class RecordEntity(
     val startTime: Long,
     val endTime: Long? = null,
     val isContinuation: Boolean = false,
-    val noteText: String = ""
+    val noteText: String = "",
+    val taskId: String? = null
 )
 
-@Entity(tableName = "note_images")
+@Entity(
+    tableName = "note_images",
+    indices = [Index(value = ["recordId"])]
+)
 data class NoteImageEntity(
     @PrimaryKey val id: String = newId(),
     val recordId: String,

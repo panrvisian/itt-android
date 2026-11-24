@@ -9,9 +9,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import com.bigbrother.mobile.domain.TimeUtils
 import com.bigbrother.mobile.widget.QuickEventWidgetProvider
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.zip.ZipEntry
@@ -144,7 +148,7 @@ class AppRepository(
         true
     }.also { requestWidgetRefresh() }
 
-    suspend fun startEvent(eventId: String): String = database.withTransaction {
+    suspend fun startEvent(eventId: String, taskId: String? = null): String = database.withTransaction {
         val event = eventsDao.getById(eventId) ?: error("event not found")
         val group = groupsDao.getById(event.groupId) ?: error("group not found")
         val record = RecordEntity(
@@ -153,7 +157,8 @@ class AppRepository(
             groupIdSnapshot = group.id,
             groupNameSnapshot = group.name,
             groupColorArgbSnapshot = group.colorArgb,
-            startTime = System.currentTimeMillis()
+            startTime = System.currentTimeMillis(),
+            taskId = taskId
         )
         recordsDao.insert(record)
         record.id
@@ -375,7 +380,8 @@ class AppRepository(
                 startTime = startTime,
                 endTime = endTime,
                 isContinuation = false,
-                noteText = existing?.noteText ?: ""
+                noteText = existing?.noteText ?: "",
+                taskId = existing?.taskId
             )
         )
         normalizeOvernightInTransaction()
@@ -435,12 +441,14 @@ class AppRepository(
         groups = groupsDao.getAllOnce(),
         events = eventsDao.getAllOnce(),
         records = recordsDao.getAllOnce().sortedBy { it.startTime },
-        noteImages = noteImagesDao.getAllOnce()
+        noteImages = noteImagesDao.getAllOnce(),
+        tasks = tasksDao.getAllOnce()
     )
 
     suspend fun buildRangeBundle(startDate: LocalDate, endDate: LocalDate): AppBundle = withContext(Dispatchers.IO) {
         val allGroups = groupsDao.getAllOnce()
         val allEvents = eventsDao.getAllOnce()
+        val allTasks = tasksDao.getAllOnce()
         val rangeRecords = recordsDao.getAllOnce()
             .filter {
                 val d = TimeUtils.toLocalDate(it.startTime)
@@ -456,7 +464,8 @@ class AppRepository(
             groups = allGroups,
             events = allEvents,
             records = rangeRecords,
-            noteImages = rangeImages
+            noteImages = rangeImages,
+            tasks = allTasks
         )
     }
 
@@ -470,9 +479,8 @@ class AppRepository(
 
     suspend fun exportRangeZip(startDate: LocalDate, endDate: LocalDate, uri: Uri) = withContext(Dispatchers.IO) {
         val bundle = buildRangeBundle(startDate, endDate)
-        val zipBytes = buildZip(bundle)
         context.contentResolver.openOutputStream(uri)?.use { output ->
-            output.write(zipBytes)
+            writeZipToStream(bundle, output)
         }
     }
 
@@ -480,25 +488,43 @@ class AppRepository(
 
     suspend fun exportCsv(uri: Uri) = withContext(Dispatchers.IO) {
         val bundle = exportBundle()
-        val zipBytes = buildZip(bundle)
         context.contentResolver.openOutputStream(uri)?.use { output ->
-            output.write(zipBytes)
+            writeZipToStream(bundle, output)
         }
     }
 
     suspend fun importCsv(uri: Uri, merge: Boolean) = withContext(Dispatchers.IO) {
-        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@withContext
-        importZipData(bytes, merge)
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            importFromStream(input, merge)
+        }
     }
 
     suspend fun importZipData(bytes: ByteArray, merge: Boolean) = withContext(Dispatchers.IO) {
-        val (csvText, imageEntries) = if (isZip(bytes)) readZip(bytes) else Pair(bytes.toString(Charsets.UTF_8), emptyList())
-        val imported = CsvCodec.parse(csvText.removePrefix("\uFEFF"))
+        ByteArrayInputStream(bytes).use { input ->
+            importFromStream(input, merge)
+        }
+    }
+
+    suspend fun importFromStream(inputStream: InputStream, merge: Boolean) = withContext(Dispatchers.IO) {
+        val buffered = BufferedInputStream(inputStream)
+        buffered.mark(4)
+        val header = ByteArray(4)
+        val readCount = buffered.read(header)
+        buffered.reset()
+
+        val isZipStream = readCount >= 4 && header[0] == 0x50.toByte() && header[1] == 0x4B.toByte()
         if (!merge) {
             clearAllNoteFiles()
             noteDraftStore.clearAll()
         }
-        imageEntries.forEach { (relPath, data) -> writeNoteImageFile(relPath, data) }
+
+        val csvText = if (isZipStream) {
+            extractZipStream(buffered)
+        } else {
+            buffered.bufferedReader(Charsets.UTF_8).readText()
+        }
+
+        val imported = CsvCodec.parse(csvText.removePrefix("\uFEFF"))
         val validImages = imported.noteImages.filter { noteImageFile(it.recordId, it.fileName).exists() }
         val bundle = imported.copy(noteImages = validImages)
         if (!merge) replaceAll(bundle) else mergeIntoCurrent(bundle)
@@ -509,10 +535,14 @@ class AppRepository(
         eventsDao.deleteAll()
         groupsDao.deleteAll()
         noteImagesDao.deleteAll()
+        tasksDao.deleteAll()
         bundle.groups.forEach { groupsDao.insert(it) }
         bundle.events.forEach { eventsDao.insert(it) }
         bundle.records.forEach { recordsDao.insert(it) }
         bundle.noteImages.forEach { noteImagesDao.insert(it) }
+        if (bundle.tasks.isNotEmpty()) {
+            tasksDao.insertAll(bundle.tasks)
+        }
         settingsStore.set(bundle.settings)
         ensureSystemGroupInTransaction()
         normalizeOvernightInTransaction()
@@ -555,6 +585,17 @@ class AppRepository(
         bundle.noteImages.forEach { image ->
             if (recordsDao.getById(image.recordId) != null) {
                 noteImagesDao.insert(image.copy(id = newId()))
+            }
+        }
+        if (bundle.tasks.isNotEmpty()) {
+            val existingTaskIds = tasksDao.getAllOnce().mapTo(mutableSetOf()) { it.id }
+            bundle.tasks.forEach { imported ->
+                if (imported.id !in existingTaskIds) {
+                    val mappedEventId = imported.eventId?.let { eventMap[it] ?: it }
+                    val mappedGroupId = imported.groupId?.let { groupMap[it] ?: it }
+                    tasksDao.insert(imported.copy(eventId = mappedEventId, groupId = mappedGroupId))
+                    existingTaskIds += imported.id
+                }
             }
         }
     }.also { requestWidgetRefresh() }
@@ -752,9 +793,8 @@ class AppRepository(
         }
     }
 
-    suspend fun buildZip(bundle: AppBundle): ByteArray = withContext(Dispatchers.IO) {
-        val bos = ByteArrayOutputStream()
-        ZipOutputStream(bos).use { zip ->
+    suspend fun writeZipToStream(bundle: AppBundle, outputStream: OutputStream) = withContext(Dispatchers.IO) {
+        ZipOutputStream(BufferedOutputStream(outputStream)).use { zip ->
             zip.putNextEntry(ZipEntry("big_brother_mobile.csv"))
             zip.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
             zip.write(CsvCodec.export(bundle).toByteArray(Charsets.UTF_8))
@@ -768,37 +808,43 @@ class AppRepository(
                 }
             }
         }
+    }
+
+    suspend fun buildZip(bundle: AppBundle): ByteArray = withContext(Dispatchers.IO) {
+        val bos = ByteArrayOutputStream()
+        writeZipToStream(bundle, bos)
         bos.toByteArray()
     }
 
-    private fun isZip(bytes: ByteArray): Boolean =
-        bytes.size >= 4 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte()
-
-    private fun readZip(bytes: ByteArray): Pair<String, List<Pair<String, ByteArray>>> {
+    private fun extractZipStream(inputStream: InputStream): String {
         var csv = ""
-        val images = mutableListOf<Pair<String, ByteArray>>()
-        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+        ZipInputStream(inputStream).use { zip ->
             var entry = zip.nextEntry
             while (entry != null) {
-                val data = zip.readBytes()
-                when {
-                    entry.name.endsWith(".csv", ignoreCase = true) -> csv = data.toString(Charsets.UTF_8)
-                    entry.name.startsWith("notes/") -> images += entry.name to data
+                if (!entry.isDirectory) {
+                    when {
+                        entry.name.endsWith(".csv", ignoreCase = true) -> {
+                            csv = zip.readBytes().toString(Charsets.UTF_8)
+                        }
+                        entry.name.startsWith("notes/") -> {
+                            writeNoteImageStream(entry.name, zip)
+                        }
+                    }
                 }
                 zip.closeEntry()
                 entry = zip.nextEntry
             }
         }
-        return csv to images
+        return csv
     }
 
-    private fun writeNoteImageFile(relPath: String, data: ByteArray) {
+    private fun writeNoteImageStream(relPath: String, source: InputStream) {
         runCatching {
             val root = context.filesDir.canonicalFile
             val target = File(root, relPath).canonicalFile
             if (!target.path.startsWith(root.path + File.separator)) return@runCatching
             target.parentFile?.mkdirs()
-            target.writeBytes(data)
+            target.outputStream().use { out -> source.copyTo(out) }
         }
     }
 
@@ -895,7 +941,7 @@ class AppRepository(
         if (!task.tag.isNullOrBlank()) noteParts += "[标签: ${task.tag}]"
         val formattedNote = noteParts.joinToString(" ")
 
-        val recordId = startEvent(targetEvent.id)
+        val recordId = startEvent(targetEvent.id, taskId = task.id)
         recordsDao.updateNoteText(recordId, formattedNote)
         recordId
     }.also { requestWidgetRefresh() }

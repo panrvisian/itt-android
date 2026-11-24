@@ -5,6 +5,7 @@ import com.bigbrother.mobile.domain.TimeUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
 
 object AutoBackupStore {
 
@@ -17,9 +18,21 @@ object AutoBackupStore {
     suspend fun createAutoSnapshot(context: Context, repository: AppRepository) = withContext(Dispatchers.IO) {
         runCatching {
             val bundle = repository.exportBundle()
-            val zipBytes = repository.buildZip(bundle)
-            val file = backupFile(context)
-            file.writeBytes(zipBytes)
+            val target = backupFile(context)
+            val tempFile = File(target.parentFile, "${target.name}.tmp")
+            try {
+                FileOutputStream(tempFile).use { output ->
+                    repository.writeZipToStream(bundle, output)
+                }
+                if (target.exists()) target.delete()
+                if (!tempFile.renameTo(target)) {
+                    tempFile.copyTo(target, overwrite = true)
+                    tempFile.delete()
+                }
+            } catch (t: Throwable) {
+                runCatching { tempFile.delete() }
+                throw t
+            }
         }
     }
 
@@ -46,8 +59,9 @@ object AutoBackupStore {
         val file = backupFile(context)
         if (!file.exists()) return@withContext false
         runCatching {
-            val bytes = file.readBytes()
-            repository.importZipData(bytes, merge = false)
+            file.inputStream().use { input ->
+                repository.importFromStream(input, merge = false)
+            }
             true
         }.getOrDefault(false)
     }
