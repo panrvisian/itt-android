@@ -109,7 +109,8 @@ class SettingsStore(private val context: Context) {
             wallpaperBlurRadius = (this[floatPreferencesKey(KEY_WALLPAPER_BLUR_RADIUS)] ?: 22f).coerceIn(0f, 40f),
             homeHintDismissed = this[booleanPreferencesKey(KEY_HOME_HINT_DISMISSED)] ?: false,
             ongoingNotificationEnabled = this[booleanPreferencesKey(KEY_ONGOING_NOTIFICATION_ENABLED)] ?: true,
-            inactivityReminderEnabled = this[booleanPreferencesKey(KEY_INACTIVITY_REMINDER_ENABLED)] ?: true
+            inactivityReminderEnabled = this[booleanPreferencesKey(KEY_INACTIVITY_REMINDER_ENABLED)] ?: true,
+            tapToStartEvent = this[booleanPreferencesKey(KEY_TAP_TO_START_EVENT)] ?: false
         )
     }
 
@@ -179,6 +180,7 @@ class SettingsStore(private val context: Context) {
         this[booleanPreferencesKey(KEY_HOME_HINT_DISMISSED)] = settings.homeHintDismissed
         this[booleanPreferencesKey(KEY_ONGOING_NOTIFICATION_ENABLED)] = settings.ongoingNotificationEnabled
         this[booleanPreferencesKey(KEY_INACTIVITY_REMINDER_ENABLED)] = settings.inactivityReminderEnabled
+        this[booleanPreferencesKey(KEY_TAP_TO_START_EVENT)] = settings.tapToStartEvent
     }
 
     companion object {
@@ -219,6 +221,7 @@ class SettingsStore(private val context: Context) {
         private const val KEY_HOME_HINT_DISMISSED = "home_hint_dismissed"
         private const val KEY_ONGOING_NOTIFICATION_ENABLED = "ongoing_notification_enabled"
         private const val KEY_INACTIVITY_REMINDER_ENABLED = "inactivity_reminder_enabled"
+        private const val KEY_TAP_TO_START_EVENT = "tap_to_start_event"
         private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
     }
 }

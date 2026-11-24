@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -145,6 +146,9 @@ fun LongPressEventTile(
 ) {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
+    val currentOnClick by rememberUpdatedState(onClick)
+    val currentOnLongPress by rememberUpdatedState(onLongPress)
+    val currentVibration by rememberUpdatedState(vibrationEnabled)
     val progress = remember { Animatable(0f) }
     var pressed by rememberSaveable(title) { mutableStateOf(false) }
     var longTriggered by rememberSaveable(title) { mutableStateOf(false) }
@@ -158,7 +162,7 @@ fun LongPressEventTile(
 
     Surface(
         modifier = modifier
-            .pointerInput(title) {
+            .pointerInput(Unit) {
                 detectTapGestures(
                     onPress = {
                         pressed = true
@@ -167,14 +171,14 @@ fun LongPressEventTile(
                             progress.animateTo(1f, tween(500, easing = LinearEasing))
                             if (pressed) {
                                 longTriggered = true
-                                if (vibrationEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onLongPress()
+                                if (currentVibration) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                currentOnLongPress()
                             }
                         }
                         try {
                             val released = tryAwaitRelease()
                             if (released && !longTriggered) {
-                                onClick()
+                                currentOnClick()
                             }
                         } finally {
                             pressed = false
@@ -185,10 +189,10 @@ fun LongPressEventTile(
                 )
             },
         shape = RoundedCornerShape(18.dp),
-        color = color.copy(alpha = 0.12f),
-        tonalElevation = 1.dp,
+        color = color.copy(alpha = 0.14f),
+        tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        border = BorderStroke(2.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.95f))
+        border = BorderStroke(1.dp, color.copy(alpha = 0.42f))
     ) {
         Box(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
             Box(
@@ -238,6 +242,9 @@ fun RecordCard(
 ) {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
+    val currentOnClick by rememberUpdatedState(onClick)
+    val currentOnLongPress by rememberUpdatedState(onLongPress)
+    val currentVibration by rememberUpdatedState(vibrationEnabled)
     val progress = remember { Animatable(0f) }
     var pressed by rememberSaveable(title) { mutableStateOf(false) }
     var longTriggered by rememberSaveable(title) { mutableStateOf(false) }
@@ -252,24 +259,24 @@ fun RecordCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .pointerInput(title) {
+            .pointerInput(Unit) {
                 detectTapGestures(
                     onPress = {
                         pressed = true
                         longTriggered = false
-                        val job = if (onLongPress != null) {
+                        val job = if (currentOnLongPress != null) {
                             scope.launch {
                                 progress.animateTo(1f, tween(500, easing = LinearEasing))
                                 if (pressed) {
                                     longTriggered = true
-                                    if (vibrationEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onLongPress()
+                                    if (currentVibration) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    currentOnLongPress?.invoke()
                                 }
                             }
                         } else null
                         try {
                             val released = tryAwaitRelease()
-                            if (released && !longTriggered) onClick()
+                            if (released && !longTriggered) currentOnClick()
                         } finally {
                             pressed = false
                             job?.cancel()
@@ -279,7 +286,7 @@ fun RecordCard(
                 )
             },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = LocalComponentAlpha.current)),
-        border = BorderStroke(2.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.95f))
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
     ) {
         Box {
             Box(

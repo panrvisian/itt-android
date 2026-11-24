@@ -305,6 +305,19 @@ internal fun HomeScreen(
             groups.filter { it.id == selectedGroupId }
         }
     }
+    val favoriteEvents = remember(events, eventRecordCounts, settings.favoriteAutoFillCount) {
+        val sorted = events.sortedForUi(eventRecordCounts)
+        val explicitFavorites = sorted.filter { it.isFavorite }
+        val limit = settings.favoriteAutoFillCount.coerceAtLeast(1)
+        if (explicitFavorites.size >= limit) {
+            explicitFavorites
+        } else {
+            val ids = explicitFavorites.mapTo(mutableSetOf()) { it.id }
+            val autofill = sorted.filter { it.id !in ids }.take(limit - explicitFavorites.size)
+            explicitFavorites + autofill
+        }
+    }
+    val showGroupsEffective = settings.showGroupedSection || !settings.showFavoriteSection
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -319,13 +332,14 @@ internal fun HomeScreen(
             )
         ) {
             item(key = "home_large_title", contentType = "large_title") {
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 4.dp, bottom = 4.dp)
                         .graphicsLayer {
                             alpha = (1f - collapseFractionProvider() * 1.5f).coerceIn(0f, 1f)
-                        }
+                        },
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
                         text = "Individual Time Trial",
@@ -333,6 +347,13 @@ internal fun HomeScreen(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
+                    if (settings.showClockSection) {
+                        HomeCurrentTimeValue(
+                            clockState = clockState,
+                            showDate = settings.showDateInClock,
+                            use24Hour = settings.use24Hour
+                        )
+                    }
                 }
             }
 
@@ -369,35 +390,54 @@ internal fun HomeScreen(
             if (!settings.homeHintDismissed) {
                 item(key = "home_hint", contentType = "hint_banner") {
                     HomeHintBanner(
+                        tapToStartEvent = settings.tapToStartEvent,
                         onDismiss = { viewModel.dismissHomeHint() }
                     )
                 }
             }
 
-            item(key = "home_group_selector", contentType = "group_selector") {
-                HorizontalGroupSelectorBar(
-                    groups = groups,
-                    selectedGroupId = selectedGroupId,
-                    onSelectGroup = { selectedGroupId = it },
-                    onAddGroup = onAddGroup
-                )
+            if (settings.showFavoriteSection && selectedGroupId == null && favoriteEvents.isNotEmpty()) {
+                item(key = "home_favorites", contentType = "favorite_card") {
+                    SectionCard(title = "常用与收藏") {
+                        EventGrid(
+                            events = favoriteEvents,
+                            groups = groups,
+                            settings = settings,
+                            eventRecordCounts = eventRecordCounts,
+                            showGroupSubtitle = true,
+                            onEventClick = onEventClick,
+                            onEventLongPress = viewModel::handleEventLongPress
+                        )
+                    }
+                }
             }
 
-            items(
-                items = displayGroups,
-                key = { "group_${it.id}" },
-                contentType = { "group_card" }
-            ) { group ->
-                GroupEventBlockCard(
-                    group = group,
-                    settings = settings,
-                    events = eventsByGroup[group.id].orEmpty(),
-                    eventRecordCounts = eventRecordCounts,
-                    onEventClick = onEventClick,
-                    onEventLongPress = viewModel::handleEventLongPress,
-                    onAddEvent = { onAddEventForGroup(group.id) },
-                    onGroupLongPress = onGroupLongPress
-                )
+            if (showGroupsEffective) {
+                item(key = "home_group_selector", contentType = "group_selector") {
+                    HorizontalGroupSelectorBar(
+                        groups = groups,
+                        selectedGroupId = selectedGroupId,
+                        onSelectGroup = { selectedGroupId = it },
+                        onAddGroup = onAddGroup
+                    )
+                }
+
+                items(
+                    items = displayGroups,
+                    key = { "group_${it.id}" },
+                    contentType = { "group_card" }
+                ) { group ->
+                    GroupEventBlockCard(
+                        group = group,
+                        settings = settings,
+                        events = eventsByGroup[group.id].orEmpty(),
+                        eventRecordCounts = eventRecordCounts,
+                        onEventClick = onEventClick,
+                        onEventLongPress = viewModel::handleEventLongPress,
+                        onAddEvent = { onAddEventForGroup(group.id) },
+                        onGroupLongPress = onGroupLongPress
+                    )
+                }
             }
         }
 
@@ -692,13 +732,14 @@ internal fun HomeDashboardWidgets(
 @Composable
 internal fun HomeCurrentTimeValue(
     clockState: State<Long>,
+    showDate: Boolean,
     use24Hour: Boolean
 ) {
     Text(
-        text = TimeUtils.formatClock(clockState.value, false, use24Hour),
-        style = MaterialTheme.typography.titleLarge,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurface
+        text = TimeUtils.formatClock(clockState.value, showDate, use24Hour),
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Medium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
     )
 }
 
@@ -789,6 +830,7 @@ internal fun RunningElapsedTimeValue(
 
 @Composable
 internal fun HomeHintBanner(
+    tapToStartEvent: Boolean,
     onDismiss: () -> Unit
 ) {
     Card(
@@ -806,7 +848,11 @@ internal fun HomeHintBanner(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "长按事件开始；长按进行中卡片结束，长按“工作中”结束全部",
+                text = if (tapToStartEvent) {
+                    "单击事件开始，长按管理事件；长按进行中卡片结束，长按“工作中”结束全部"
+                } else {
+                    "长按事件开始；长按进行中卡片结束，长按“工作中”结束全部"
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f)
@@ -985,6 +1031,7 @@ internal fun EventGrid(
     onEventClick: (EventEntity) -> Unit,
     onEventLongPress: (String) -> Unit
 ) {
+    val haptics = LocalHapticFeedback.current
     val gridColumns = when (settings.eventGridColumns) {
         EventGridColumns.Auto -> autoEventGridColumns(events)
         EventGridColumns.Two -> 2
@@ -1013,8 +1060,23 @@ internal fun EventGrid(
                                 .fillMaxWidth()
                                 .heightIn(min = if (showGroupSubtitle) 64.dp else 52.dp),
                             vibrationEnabled = settings.vibrationEnabled,
-                            onClick = { onEventClick(event) },
-                            onLongPress = { onEventLongPress(event.id) }
+                            onClick = {
+                                if (settings.tapToStartEvent) {
+                                    if (settings.vibrationEnabled) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    onEventLongPress(event.id)
+                                } else {
+                                    onEventClick(event)
+                                }
+                            },
+                            onLongPress = {
+                                if (settings.tapToStartEvent) {
+                                    onEventClick(event)
+                                } else {
+                                    onEventLongPress(event.id)
+                                }
+                            }
                         )
                     }
                 }

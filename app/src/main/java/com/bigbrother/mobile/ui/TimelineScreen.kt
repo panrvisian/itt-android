@@ -278,6 +278,7 @@ internal fun TimelineScreen(
     var calendarExpanded by rememberSaveable { mutableStateOf(false) }
     var compactView by rememberSaveable { mutableStateOf(false) }
     var blankFillModeActive by rememberSaveable { mutableStateOf(false) }
+    var backfillMenuExpanded by remember { mutableStateOf(false) }
     var blankSlotInterval by remember { mutableStateOf<Pair<Long, Long>?>(null) }
 
     if (blankSlotInterval != null) {
@@ -307,24 +308,42 @@ internal fun TimelineScreen(
                 },
             actions = {
                 MiuixLiquidGlassCapsuleButton(
-                    text = if (blankFillModeActive) "正在填补" else "点选填补",
-                    onClick = {
-                        blankFillModeActive = !blankFillModeActive
-                        if (blankFillModeActive) {
-                            viewModel.showToast("点击时间轴空白区域即可快速填补")
-                        }
-                    }
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                MiuixLiquidGlassCapsuleButton(
                     text = if (compactView) "比例" else "紧凑",
                     onClick = { compactView = !compactView }
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                MiuixLiquidGlassCapsuleButton(
-                    text = "补录",
-                    onClick = { onAddManualRecord(day) }
-                )
+                Box {
+                    MiuixLiquidGlassCapsuleButton(
+                        text = if (blankFillModeActive) "退出填补" else "补录",
+                        onClick = {
+                            if (blankFillModeActive) {
+                                blankFillModeActive = false
+                            } else {
+                                backfillMenuExpanded = true
+                            }
+                        }
+                    )
+                    DropdownMenu(
+                        expanded = backfillMenuExpanded,
+                        onDismissRequest = { backfillMenuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("点选空白填补") },
+                            onClick = {
+                                backfillMenuExpanded = false
+                                blankFillModeActive = true
+                                viewModel.showToast("点击时间轴空白区域即可快速填补")
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("手动补录") },
+                            onClick = {
+                                backfillMenuExpanded = false
+                                onAddManualRecord(day)
+                            }
+                        )
+                    }
+                }
             }
         )
         LazyColumn(
@@ -383,14 +402,16 @@ internal fun TimelineContent(
     val dayEnd = remember(day) { TimeUtils.startOfDay(day.plusDays(1)) }
     val showNowLine = contentActive && day == LocalDate.now()
     val hasRunningRecords = contentActive && records.any { it.endTime == null }
-    val now = produceClock(enabled = showNowLine || hasRunningRecords)
+    val clockState = rememberClockState(enabled = showNowLine || hasRunningRecords)
+    val runningTick = if (hasRunningRecords) clockState.value else 0L
     val calculationKey = remember(records, dayStart, dayEnd, notedRecordIds) { Any() }
     var calculation by remember { mutableStateOf<Pair<Any, List<TimelineRecordUi>>?>(null) }
 
-    LaunchedEffect(contentActive, calculationKey, now) {
+    LaunchedEffect(contentActive, calculationKey, runningTick) {
         if (!contentActive) return@LaunchedEffect
+        val nowMs = if (hasRunningRecords) runningTick else System.currentTimeMillis()
         val items = withContext(Dispatchers.Default) {
-            buildTimelineItems(records, dayStart, dayEnd, now, notedRecordIds)
+            buildTimelineItems(records, dayStart, dayEnd, nowMs, notedRecordIds)
         }
         calculation = calculationKey to items
     }
@@ -416,7 +437,7 @@ internal fun TimelineContent(
                 items = dayRecords.orEmpty(),
                 dayStart = dayStart,
                 settings = settings,
-                now = now,
+                clockState = clockState,
                 showNowLine = showNowLine,
                 verticalScale = timelineVerticalScale,
                 parentListState = listState,
@@ -707,7 +728,7 @@ internal fun TimelineDayView(
     items: List<TimelineRecordUi>,
     dayStart: Long,
     settings: AppSettings,
-    now: Long,
+    clockState: State<Long>,
     showNowLine: Boolean,
     verticalScale: Float,
     parentListState: LazyListState,
@@ -769,7 +790,7 @@ internal fun TimelineDayView(
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(timelineHeight + 16.dp).padding(vertical = 8.dp)) {
             val backgroundClickModifier = if (blankFillModeActive && onBlankSlotClick != null) {
-                Modifier.pointerInput(items, dayStart, minuteHeight, now) {
+                Modifier.pointerInput(items, dayStart, minuteHeight) {
                     detectTapGestures { offset ->
                         val clickY = offset.y
                         val minuteHeightPx = minuteHeight.toPx()
@@ -785,7 +806,8 @@ internal fun TimelineDayView(
                             .filter { it.startTime >= clickedTimestamp }
                             .minByOrNull { it.startTime }
                         val isToday = TimeUtils.toLocalDate(dayStart) == LocalDate.now()
-                        val endMs = nextItem?.startTime ?: if (isToday) minOf(now, dayStart + 86_400_000L) else (dayStart + 86_400_000L)
+                        val currentNow = clockState.value
+                        val endMs = nextItem?.startTime ?: if (isToday) minOf(currentNow, dayStart + 86_400_000L) else (dayStart + 86_400_000L)
 
                         if (endMs > startMs) {
                             onBlankSlotClick(startMs, endMs)
@@ -838,25 +860,45 @@ internal fun TimelineDayView(
                 )
             }
             if (showNowLine) {
-                val nowMinutes = ((now - dayStart).toDouble() / 60000.0).coerceIn(0.0, 1440.0)
-                val nowY = minuteHeight * nowMinutes.toFloat()
-                Box(
-                    modifier = Modifier
-                        .offset(x = labelWidth + 6.dp, y = nowY)
-                        .width(contentWidth)
-                        .height(2.dp)
-                        .background(MaterialTheme.colorScheme.error)
-                )
-                Text(
-                    text = TimeUtils.formatTime(now, settings.use24Hour),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.offset(x = 0.dp, y = nowY - 7.dp).width(labelWidth),
-                    textAlign = TextAlign.End
+                TimelineNowLine(
+                    dayStart = dayStart,
+                    minuteHeight = minuteHeight,
+                    labelWidth = labelWidth,
+                    contentWidth = contentWidth,
+                    use24Hour = settings.use24Hour,
+                    clockState = clockState
                 )
             }
         }
     }
+}
+
+@Composable
+private fun TimelineNowLine(
+    dayStart: Long,
+    minuteHeight: Dp,
+    labelWidth: Dp,
+    contentWidth: Dp,
+    use24Hour: Boolean,
+    clockState: State<Long>
+) {
+    val now = clockState.value
+    val nowMinutes = ((now - dayStart).toDouble() / 60000.0).coerceIn(0.0, 1440.0)
+    val nowY = minuteHeight * nowMinutes.toFloat()
+    Box(
+        modifier = Modifier
+            .offset(x = labelWidth + 6.dp, y = nowY)
+            .width(contentWidth)
+            .height(2.dp)
+            .background(MaterialTheme.colorScheme.error)
+    )
+    Text(
+        text = TimeUtils.formatTime(now, use24Hour),
+        color = MaterialTheme.colorScheme.error,
+        style = MaterialTheme.typography.labelSmall,
+        modifier = Modifier.offset(x = 0.dp, y = nowY - 7.dp).width(labelWidth),
+        textAlign = TextAlign.End
+    )
 }
 @Composable
 internal fun TimelineRecordBlock(

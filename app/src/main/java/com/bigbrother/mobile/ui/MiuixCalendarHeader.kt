@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.distinctUntilChanged
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
@@ -167,14 +168,15 @@ fun MiuixCalendarHeader(
             .padding(top = statusBarTop + 8.dp, bottom = 8.dp)
             .padding(horizontal = 20.dp)
     ) {
-        Box(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp)
+                .height(52.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             MiuixLiquidGlassCapsuleButton(
                 text = currentLabel,
-                modifier = Modifier.align(Alignment.CenterStart),
                 onClick = {
                     when (mode) {
                         CalendarHeaderMode.Day -> onDateSelected(today)
@@ -186,7 +188,7 @@ fun MiuixCalendarHeader(
             )
             Row(
                 modifier = Modifier
-                    .align(Alignment.Center)
+                    .weight(1f)
                     .then(
                         if (!expanded && mode == CalendarHeaderMode.Month) {
                             Modifier.pointerInput(selectedDate) {
@@ -217,7 +219,7 @@ fun MiuixCalendarHeader(
                         role = Role.Button,
                         onClickLabel = if (expanded) "收起日历" else "展开日历"
                     ) { onExpandedChange(!expanded) }
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                    .padding(horizontal = 6.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -226,11 +228,12 @@ fun MiuixCalendarHeader(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onBackground
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Row(
-                modifier = Modifier.align(Alignment.CenterEnd),
                 verticalAlignment = Alignment.CenterVertically,
                 content = actions
             )

@@ -264,9 +264,11 @@ import kotlin.math.roundToInt
 internal fun StatsScreen(
     viewModel: MainViewModel,
     settings: AppSettings,
+    groups: List<GroupEntity>,
     events: List<EventEntity>,
     records: List<RecordEntity>,
     tasks: List<TaskEntity>,
+    taskDurationsMs: Map<String, Long> = emptyMap(),
     range: StatsRangeKind,
     date: LocalDate,
     contentActive: Boolean,
@@ -461,9 +463,12 @@ internal fun StatsScreen(
         item {
             TagClassificationSectionCard(
                 viewModel = viewModel,
+                groups = groups,
                 events = events,
                 records = records,
                 tasks = tasks,
+                taskDurationsMs = taskDurationsMs,
+                contentActive = contentActive,
                 onOpenNote = onOpenNote
             )
         }
@@ -473,70 +478,148 @@ internal fun StatsScreen(
 
 enum class TagDimension { Location, Person, CustomTag, Event }
 
+private fun splitTagTokens(value: String?): List<String> =
+    value?.split(',', ' ', '，', '、')?.map { it.trim() }?.filter { it.isNotBlank() }.orEmpty()
+
 @Composable
 internal fun TagClassificationSectionCard(
     viewModel: MainViewModel,
+    groups: List<GroupEntity>,
     events: List<EventEntity>,
     records: List<RecordEntity>,
     tasks: List<TaskEntity>,
+    taskDurationsMs: Map<String, Long>,
+    contentActive: Boolean,
     onOpenNote: (RecordEntity) -> Unit
 ) {
     var dimension by rememberSaveable { mutableStateOf(TagDimension.Location) }
     var selectedTag by remember { mutableStateOf<String?>(null) }
+    var editingTask by remember { mutableStateOf<TaskEntity?>(null) }
+    var unlinkedTaskToStart by remember { mutableStateOf<TaskEntity?>(null) }
 
     val eventMap = remember(events) { events.associateBy { it.id } }
+    val groupById = remember(groups) { groups.associateBy { it.id } }
 
-    val tagItems = remember(dimension, records, tasks, events) {
-        when (dimension) {
-            TagDimension.Location -> {
-                val locsFromTasks = tasks.mapNotNull { it.location }.filter { it.isNotBlank() }
-                val locsFromRecords = records.mapNotNull { r ->
-                    val match = Regex("\\[地点:\\s*([^\\]]+)\\]").find(r.noteText)
-                    match?.groupValues?.get(1)?.trim()
-                }
-                val allLocs = (locsFromTasks + locsFromRecords).distinct()
-                allLocs.map { loc ->
-                    val matchedTasks = tasks.filter { it.location == loc }
-                    val matchedRecords = records.filter { it.noteText.contains("[地点: $loc]") }
-                    Triple(loc, matchedTasks, matchedRecords)
-                }.sortedByDescending { it.second.size + it.third.size }
+    if (editingTask != null) {
+        val existingLocations = remember(tasks) { tasks.flatMap { splitTagTokens(it.location) }.distinct() }
+        val existingPeople = remember(tasks) { tasks.flatMap { splitTagTokens(it.person) }.distinct() }
+        val existingTags = remember(tasks) { tasks.flatMap { splitTagTokens(it.tag) }.distinct() }
+        TaskEditDialog(
+            initialTask = editingTask,
+            groups = groups,
+            events = events,
+            existingLocations = existingLocations,
+            existingPeople = existingPeople,
+            existingTags = existingTags,
+            onDismiss = { editingTask = null },
+            onConfirm = { title, eventId, location, person, tag, taskType, targetDateEpochDay ->
+                val taskId = editingTask!!.id
+                editingTask = null
+                viewModel.updateTask(taskId, title, eventId, location, person, tag, taskType, targetDateEpochDay)
             }
-            TagDimension.Person -> {
-                val peopleFromTasks = tasks.mapNotNull { it.person }.filter { it.isNotBlank() }
-                val peopleFromRecords = records.mapNotNull { r ->
-                    val match = Regex("\\[人物:\\s*([^\\]]+)\\]").find(r.noteText)
-                    match?.groupValues?.get(1)?.trim()
-                }
-                val allPeople = (peopleFromTasks + peopleFromRecords).distinct()
-                allPeople.map { p ->
-                    val matchedTasks = tasks.filter { it.person == p }
-                    val matchedRecords = records.filter { it.noteText.contains("[人物: $p]") }
-                    Triple(p, matchedTasks, matchedRecords)
-                }.sortedByDescending { it.second.size + it.third.size }
-            }
-            TagDimension.CustomTag -> {
-                val tagsFromTasks = tasks.mapNotNull { it.tag }.filter { it.isNotBlank() }
-                val tagsFromRecords = records.mapNotNull { r ->
-                    val match = Regex("\\[标签:\\s*([^\\]]+)\\]").find(r.noteText)
-                    match?.groupValues?.get(1)?.trim()
-                }
-                val allTags = (tagsFromTasks + tagsFromRecords).distinct()
-                allTags.map { t ->
-                    val matchedTasks = tasks.filter { it.tag == t }
-                    val matchedRecords = records.filter { it.noteText.contains("[标签: $t]") }
-                    Triple(t, matchedTasks, matchedRecords)
-                }.sortedByDescending { it.second.size + it.third.size }
-            }
-            TagDimension.Event -> {
-                events.map { event ->
-                    val matchedTasks = tasks.filter { it.eventId == event.id }
-                    val matchedRecords = records.filter { it.eventId == event.id && it.noteText.isNotBlank() }
-                    Triple(event.name, matchedTasks, matchedRecords)
-                }.filter { it.second.isNotEmpty() || it.third.isNotEmpty() }
-                    .sortedByDescending { it.second.size + it.third.size }
+        )
+    }
+
+    if (unlinkedTaskToStart != null) {
+        val task = unlinkedTaskToStart!!
+        SimpleDialog(
+            title = "启动打卡 · 请选择事件",
+            onDismiss = { unlinkedTaskToStart = null }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "待办“${task.title}”未关联事件，请选择本次要启动打卡的事件：",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                UnifiedEventSelector(
+                    selectedEventId = "",
+                    sortedEvents = events,
+                    groups = groups,
+                    groupById = groupById,
+                    allowUnlinked = false,
+                    onEventSelect = { selectedId ->
+                        if (!selectedId.isNullOrBlank()) {
+                            viewModel.startTaskAsEvent(task.id, customEventId = selectedId)
+                            unlinkedTaskToStart = null
+                        }
+                    }
+                )
             }
         }
     }
+
+    val calculationKey = remember(dimension, records, tasks, events) { Any() }
+    var calculation by remember {
+        mutableStateOf<Pair<Any, List<Triple<String, List<TaskEntity>, List<RecordEntity>>>>?>(null)
+    }
+
+    LaunchedEffect(contentActive, calculationKey) {
+        if (!contentActive) return@LaunchedEffect
+        val computed = withContext(Dispatchers.Default) {
+            when (dimension) {
+                TagDimension.Location -> {
+                    val locRegex = Regex("\\[地点:\\s*([^\\]]+)\\]")
+                    val locsFromTasks = tasks.flatMap { splitTagTokens(it.location) }
+                    val locsFromRecords = records.flatMap { r ->
+                        locRegex.find(r.noteText)?.groupValues?.get(1)?.let(::splitTagTokens).orEmpty()
+                    }
+                    val allLocs = (locsFromTasks + locsFromRecords).distinct()
+                    allLocs.map { loc ->
+                        val matchedTasks = tasks.filter { loc in splitTagTokens(it.location) }
+                        val matchedRecords = records.filter { r ->
+                            val tagStr = locRegex.find(r.noteText)?.groupValues?.get(1)
+                            loc in splitTagTokens(tagStr)
+                        }
+                        Triple(loc, matchedTasks, matchedRecords)
+                    }.sortedByDescending { it.second.size + it.third.size }
+                }
+                TagDimension.Person -> {
+                    val personRegex = Regex("\\[人物:\\s*([^\\]]+)\\]")
+                    val peopleFromTasks = tasks.flatMap { splitTagTokens(it.person) }
+                    val peopleFromRecords = records.flatMap { r ->
+                        personRegex.find(r.noteText)?.groupValues?.get(1)?.let(::splitTagTokens).orEmpty()
+                    }
+                    val allPeople = (peopleFromTasks + peopleFromRecords).distinct()
+                    allPeople.map { p ->
+                        val matchedTasks = tasks.filter { p in splitTagTokens(it.person) }
+                        val matchedRecords = records.filter { r ->
+                            val tagStr = personRegex.find(r.noteText)?.groupValues?.get(1)
+                            p in splitTagTokens(tagStr)
+                        }
+                        Triple(p, matchedTasks, matchedRecords)
+                    }.sortedByDescending { it.second.size + it.third.size }
+                }
+                TagDimension.CustomTag -> {
+                    val customRegex = Regex("\\[标签:\\s*([^\\]]+)\\]")
+                    val tagsFromTasks = tasks.flatMap { splitTagTokens(it.tag) }
+                    val tagsFromRecords = records.flatMap { r ->
+                        customRegex.find(r.noteText)?.groupValues?.get(1)?.let(::splitTagTokens).orEmpty()
+                    }
+                    val allTags = (tagsFromTasks + tagsFromRecords).distinct()
+                    allTags.map { t ->
+                        val matchedTasks = tasks.filter { t in splitTagTokens(it.tag) }
+                        val matchedRecords = records.filter { r ->
+                            val tagStr = customRegex.find(r.noteText)?.groupValues?.get(1)
+                            t in splitTagTokens(tagStr)
+                        }
+                        Triple(t, matchedTasks, matchedRecords)
+                    }.sortedByDescending { it.second.size + it.third.size }
+                }
+                TagDimension.Event -> {
+                    events.map { event ->
+                        val matchedTasks = tasks.filter { it.eventId == event.id }
+                        val matchedRecords = records.filter { it.eventId == event.id && it.noteText.isNotBlank() }
+                        Triple(event.name, matchedTasks, matchedRecords)
+                    }.filter { it.second.isNotEmpty() || it.third.isNotEmpty() }
+                        .sortedByDescending { it.second.size + it.third.size }
+                }
+            }
+        }
+        calculation = calculationKey to computed
+    }
+    val tagItems = calculation?.takeIf { it.first === calculationKey }?.second
+    val isLoading = contentActive && tagItems == null
 
     SectionCard(title = "标签分类与备忘检索") {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -561,7 +644,9 @@ internal fun TagClassificationSectionCard(
                 }
             )
 
-            if (tagItems.isEmpty()) {
+            if (isLoading) {
+                Text("正在检索关联标签…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else if (tagItems.isNullOrEmpty()) {
                 Text("暂无关联标签记录", color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 Row(
@@ -615,9 +700,16 @@ internal fun TagClassificationSectionCard(
                                 TaskItemCard(
                                     task = task,
                                     event = event,
-                                    onClick = {},
+                                    investedMillis = taskDurationsMs[task.id] ?: 0L,
+                                    onClick = { editingTask = task },
                                     onToggle = { viewModel.toggleTaskCompleted(task.id) },
-                                    onStartEvent = { viewModel.startTaskAsEvent(task.id) },
+                                    onStartEvent = {
+                                        if (task.eventId.isNullOrBlank()) {
+                                            unlinkedTaskToStart = task
+                                        } else {
+                                            viewModel.startTaskAsEvent(task.id)
+                                        }
+                                    },
                                     onDelete = { viewModel.deleteTask(task.id) }
                                 )
                             }
@@ -790,6 +882,19 @@ internal fun GroupTimePieChart(
     }
 }
 
+private fun eventSliceColor(baseArgb: Int, index: Int, count: Int): Color {
+    if (count <= 1) return colorFromArgb(baseArgb)
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(baseArgb, hsv)
+    val fraction = index.toFloat() / (count - 1).coerceAtLeast(1)
+    // Spread brightness and saturation across slices in the same group for visual clarity
+    val targetValue = (0.98f - 0.36f * fraction).coerceIn(0.45f, 1f)
+    val targetSaturation = (hsv[1] * (0.72f + 0.35f * fraction)).coerceIn(0.18f, 1f)
+    hsv[1] = targetSaturation
+    hsv[2] = targetValue
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
 @Composable
 internal fun GroupEventTimePieChart(
     group: GroupStat,
@@ -818,7 +923,7 @@ internal fun GroupEventTimePieChart(
                 var startAngle = -90f
                 group.items.forEachIndexed { index, _ ->
                     drawArc(
-                        color = colorFromArgb(group.groupColorArgb),
+                        color = eventSliceColor(group.groupColorArgb, index, group.items.size),
                         startAngle = startAngle,
                         sweepAngle = sweeps[index],
                         useCenter = true
@@ -852,8 +957,9 @@ internal fun GroupEventTimePieChart(
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            group.items.forEach { event ->
+            group.items.forEachIndexed { index, event ->
                 val selected = event.eventId == selectedEventId
+                val sliceColor = eventSliceColor(group.groupColorArgb, index, group.items.size)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -868,8 +974,8 @@ internal fun GroupEventTimePieChart(
                         modifier = Modifier
                             .size(12.dp)
                             .clip(RoundedCornerShape(3.dp))
-                            .background(colorFromArgb(group.groupColorArgb))
-                            .border(1.dp, MaterialTheme.colorScheme.onSurfaceVariant, RoundedCornerShape(3.dp))
+                            .background(sliceColor)
+                            .border(1.dp, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f), RoundedCornerShape(3.dp))
                     )
                     Text(
                         text = event.eventName,

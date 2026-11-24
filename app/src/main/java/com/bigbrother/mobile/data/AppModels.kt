@@ -49,7 +49,8 @@ data class AppSettings(
     val wallpaperBlurRadius: Float = 22f,
     val homeHintDismissed: Boolean = false,
     val ongoingNotificationEnabled: Boolean = true,
-    val inactivityReminderEnabled: Boolean = true
+    val inactivityReminderEnabled: Boolean = true,
+    val tapToStartEvent: Boolean = false
 )
 
 enum class TaskType { Normal, LongTerm, ShortTerm }

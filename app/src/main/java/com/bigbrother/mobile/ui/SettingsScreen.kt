@@ -876,6 +876,12 @@ internal fun BehaviorSettings(settings: AppSettings, viewModel: MainViewModel) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionCard(title = "行为与提醒") {
             SettingLine("震动", settings.vibrationEnabled) { viewModel.setVibrationEnabled(it) }
+            SettingLine("单击事件直接开始记录", settings.tapToStartEvent) { viewModel.setTapToStartEvent(it) }
+            Text(
+                text = "开启后单击事件立即开始/补录，长按打开事件管理菜单",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             SettingLine("常驻通知栏控制", settings.ongoingNotificationEnabled) { viewModel.setOngoingNotificationEnabled(it) }
             SettingLine("闲置超时补录提醒", settings.inactivityReminderEnabled) { viewModel.setInactivityReminderEnabled(it) }
             Spacer(modifier = Modifier.height(8.dp))

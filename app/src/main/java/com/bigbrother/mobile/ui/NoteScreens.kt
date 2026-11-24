@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 
 package com.bigbrother.mobile.ui
 
@@ -23,6 +23,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -700,9 +702,9 @@ internal fun TaskItemCard(
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     if (event != null) {
                         Surface(
@@ -858,7 +860,7 @@ private fun isItemInCsv(currentStr: String, item: String): Boolean {
 }
 
 @Composable
-private fun TaskEditDialog(
+internal fun TaskEditDialog(
     initialTask: TaskEntity? = null,
     groups: List<GroupEntity>,
     events: List<EventEntity>,

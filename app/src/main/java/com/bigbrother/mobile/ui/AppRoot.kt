@@ -485,6 +485,7 @@ fun AppRoot(
 
     LaunchedEffect(records, tasks) {
         if (records.isNotEmpty() || tasks.isNotEmpty()) {
+            delay(1500L)
             viewModel.triggerAutoSnapshot()
         }
     }
@@ -506,7 +507,7 @@ fun AppRoot(
         }
     }
 
-    LaunchedEffect(records, serviceEnabled) {
+    LaunchedEffect(serviceEnabled) {
         if (serviceEnabled) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ContextCompat.checkSelfPermission(
@@ -549,7 +550,7 @@ fun AppRoot(
 
     val settledTab = tabs.getOrNull(pagerState.settledPage)
     val noteProjectionNeeded = startupPreloadComplete &&
-        (settledTab == AppTab.Timeline || settledTab == AppTab.Notes)
+        (settledTab == AppTab.Timeline || settledTab == AppTab.Notes || settledTab == AppTab.Stats)
     var noteProjection by remember { mutableStateOf<NoteProjection?>(null) }
     val validNoteProjection = noteProjection?.takeIf {
         it.sourceRecords === records && it.sourceImages === noteImages
@@ -603,13 +604,6 @@ fun AppRoot(
         }
     } else {
         null
-    }
-
-    LaunchedEffect(selectedTab) {
-        val page = tabs.indexOf(selectedTab).coerceAtLeast(0)
-        if (pagerState.currentPage != page) {
-            pagerState.scrollToPage(page)
-        }
     }
 
     LaunchedEffect(pagerState) {
@@ -723,18 +717,20 @@ fun AppRoot(
                 contentWindowInsets = androidx.compose.material3.ScaffoldDefaults.contentWindowInsets,
                 bottomBar = {
                     AppBottomBar(
-                        selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0),
+                        selectedIndex = pagerState.targetPage.coerceIn(0, tabs.lastIndex),
                         floating = useFloatingBottomBar,
                         liquidGlass = useLiquidGlassBottomBar,
                         backdrop = bottomBarBackdrop,
                         onSelected = { index ->
                             tabs.getOrNull(index)?.let { tab ->
                                 viewModel.selectTab(tab)
-                                pagerNavigationScope.launch {
-                                    pagerState.animateScrollToPage(
-                                        index,
-                                        animationSpec = tween(200, easing = FastOutSlowInEasing)
-                                    )
+                                if (pagerState.targetPage != index) {
+                                    pagerNavigationScope.launch {
+                                        pagerState.animateScrollToPage(
+                                            index,
+                                            animationSpec = tween(200, easing = FastOutSlowInEasing)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -789,21 +785,23 @@ fun AppRoot(
                         glassEffectEnabled = settings.glassEffectEnabled,
                         modifier = if (calendarButtonBackdrop != null) Modifier.layerBackdrop(calendarButtonBackdrop) else Modifier
                     )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(statusBarTop + 140.dp)
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.Black.copy(alpha = 0.55f),
-                                        Color.Black.copy(alpha = 0.22f),
-                                        Color.Transparent
+                    if (settings.wallpaperMode == WallpaperMode.Image && !settings.wallpaperUri.isNullOrBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(statusBarTop + 140.dp)
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.Black.copy(alpha = 0.55f),
+                                            Color.Black.copy(alpha = 0.22f),
+                                            Color.Transparent
+                                        )
                                     )
                                 )
-                            )
-                            .zIndex(1f)
-                    )
+                                .zIndex(1f)
+                        )
+                    }
                     CompositionLocalProvider(
                         LocalComponentAlpha provides settings.componentAlpha,
                         LocalGlassEffect provides (settings.glassEffectEnabled || useLiquidGlassBottomBar),
@@ -824,7 +822,9 @@ fun AppRoot(
                                 .nestedScroll(boundaryNestedScrollConnection)
                                 .graphicsLayer {
                                     translationX = animatedBoundaryOffset
-                                    compositingStrategy = CompositingStrategy.Offscreen
+                                    if (animatedBoundaryOffset != 0f) {
+                                        compositingStrategy = CompositingStrategy.Offscreen
+                                    }
                                 }
                         ) { page ->
                             val tab = tabs[page]
@@ -870,9 +870,11 @@ fun AppRoot(
                                     AppTab.Stats -> StatsScreen(
                                         viewModel = viewModel,
                                         settings = settings,
+                                        groups = visibleGroups,
                                         events = visibleEvents,
                                         records = records,
                                         tasks = tasks,
+                                        taskDurationsMs = validNoteProjection?.taskDurationsMs.orEmpty(),
                                         range = statsRange,
                                         date = statsDate,
                                         contentActive = contentActive,

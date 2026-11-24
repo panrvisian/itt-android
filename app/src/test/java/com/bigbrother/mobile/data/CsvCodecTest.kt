@@ -57,7 +57,8 @@ class CsvCodecTest {
             glassEffectEnabled = true,
             wallpaperBlurRadius = 18.5f,
             ongoingNotificationEnabled = false,
-            inactivityReminderEnabled = false
+            inactivityReminderEnabled = false,
+            tapToStartEvent = true
         )
 
         val bundle = AppBundle(
@@ -101,5 +102,6 @@ class CsvCodecTest {
         assertEquals(18.5f, parsed.settings.wallpaperBlurRadius, 0.001f)
         assertFalse(parsed.settings.ongoingNotificationEnabled)
         assertFalse(parsed.settings.inactivityReminderEnabled)
+        assertTrue(parsed.settings.tapToStartEvent)
     }
 }

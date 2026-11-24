@@ -338,6 +338,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.setSettings { it.copy(inactivityReminderEnabled = enabled) } }
     }
 
+    fun setTapToStartEvent(enabled: Boolean) {
+        viewModelScope.launch { repository.setSettings { it.copy(tapToStartEvent = enabled) } }
+    }
+
     fun setFavoriteAutoFillCount(count: Int) {
         viewModelScope.launch { repository.setSettings { it.copy(favoriteAutoFillCount = count.coerceIn(1, 12)) } }
     }

@@ -64,6 +64,7 @@ object CsvCodec {
         sb.appendLine("wallpaper_blur_radius,${s.wallpaperBlurRadius}")
         sb.appendLine("ongoing_notification,${s.ongoingNotificationEnabled}")
         sb.appendLine("inactivity_reminder,${s.inactivityReminderEnabled}")
+        sb.appendLine("tap_to_start_event,${s.tapToStartEvent}")
         sb.appendLine("[GROUPS]")
         sb.appendLine("id,name,color,is_system,deleted")
         bundle.groups.forEach { g ->
@@ -277,6 +278,9 @@ object CsvCodec {
             )
             "inactivity_reminder" -> settings.copy(
                 inactivityReminderEnabled = parseBool(parts[1]) ?: settings.inactivityReminderEnabled
+            )
+            "tap_to_start_event" -> settings.copy(
+                tapToStartEvent = parseBool(parts[1]) ?: settings.tapToStartEvent
             )
             else -> settings
         }
