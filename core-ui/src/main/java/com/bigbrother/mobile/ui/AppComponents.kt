@@ -54,13 +54,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.compositionLocalOf
 import kotlinx.coroutines.launch
 import com.bigbrother.mobile.data.UiStyle
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.CardDefaults as MiuixCardDefaults
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
 
 val LocalComponentAlpha = staticCompositionLocalOf { 1f }
 val LocalGlassEffect = staticCompositionLocalOf { false }
+val LocalMainBottomBarPadding = compositionLocalOf { 16.dp }
+val LocalCalendarButtonBackdrop = compositionLocalOf<LayerBackdrop?> { null }
 
 @Composable
 fun SectionCard(

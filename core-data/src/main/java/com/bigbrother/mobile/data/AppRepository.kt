@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import com.bigbrother.mobile.domain.TimeUtils
-import com.bigbrother.mobile.widget.QuickEventWidgetProvider
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.ByteArrayInputStream
@@ -37,7 +36,8 @@ sealed interface RecordActionResult {
 class AppRepository(
     private val context: Context,
     private val database: AppDatabase,
-    private val settingsStore: SettingsStore
+    private val settingsStore: SettingsStore,
+    private val onDataChanged: () -> Unit = {}
 ) {
     private val groupsDao = database.groups()
     private val eventsDao = database.events()
@@ -956,8 +956,24 @@ class AppRepository(
         }
     }
 
+    suspend fun appendNoteToLatestRunning(text: String): String? = database.withTransaction {
+        val cleaned = text.trim()
+        if (cleaned.isBlank()) return@withTransaction null
+        val latestRunning = recordsDao.getRunningOnce().maxByOrNull { it.startTime } ?: return@withTransaction null
+        val chain = getOvernightChainRecords(latestRunning)
+        val mergedNote = if (latestRunning.noteText.isBlank()) {
+            cleaned
+        } else {
+            "${latestRunning.noteText.trimEnd()}\n$cleaned"
+        }
+        chain.forEach { segment ->
+            recordsDao.updateNoteText(segment.id, mergedNote)
+        }
+        latestRunning.eventNameSnapshot
+    }?.also { requestWidgetRefresh() }
+
     private fun requestWidgetRefresh() {
-        QuickEventWidgetProvider.requestRefresh(context)
+        onDataChanged()
     }
 
     suspend fun currentSettings(): AppSettings = settings.first()

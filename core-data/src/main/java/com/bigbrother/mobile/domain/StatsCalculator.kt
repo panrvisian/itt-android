@@ -113,7 +113,7 @@ object StatsCalculator {
         )
     }
 
-    internal fun mergeIntervalsTotalMillis(intervals: List<Pair<Long, Long>>): Long {
+    fun mergeIntervalsTotalMillis(intervals: List<Pair<Long, Long>>): Long {
         if (intervals.isEmpty()) return 0L
         val sorted = intervals.sortedWith(compareBy<Pair<Long, Long>> { it.first }.thenBy { it.second })
         var total = 0L

@@ -8,7 +8,7 @@
 ## 一、项目快照
 
 - **应用名称**：ITT（Individual Time Trial，个人计时）
-- **工程目录**：`android-mobile/`
+- **工程目录**：`android-mobile/`（多模块 Gradle 结构：`:core-data`、`:core-ui`、`:feature-voice`、`:app`）
 - **技术栈**：Kotlin、Jetpack Compose（Material 3 + MiuiX `0.9.2`）、Room `2.8.4`、DataStore Preferences、ViewModel + Repository
 - **Android 配置**：`applicationId = "com.bigbrother.mobile"`，`minSdk = 31`，`compileSdk = 37`，`targetSdk = 37`
 - **当前版本**：`versionName = "2.25"`，`versionCode = 30`
@@ -41,31 +41,32 @@
 
 ## 三、代码结构与数据层
 
-### 1. 核心文件索引
+### 1. Gradle 模块与核心文件索引
 
-- `COMPONENT_LOADING_ORDER.md`：Splash 退出、5 Tab 预组合、`settledPage` 延迟计算与底栏渲染约束（修改导航或主页面前必读）。
-- `app/build.gradle.kts`：Android 配置、版本与依赖声明。
-- `app/src/main/AndroidManifest.xml` 与 `res/xml/file_paths.xml`：应用组件、Android 14+ 前台服务类型与 `FileProvider` 配置。
-- `app/src/main/java/com/bigbrother/mobile/AppContainer.kt` & `BigBrotherApp.kt`：依赖注入容器与 Room 数据库构建（含 `MIGRATION_1_2` ~ `MIGRATION_5_6`）。
-- `data/AppModels.kt`：核心数据实体（`GroupEntity`、`EventEntity`、`RecordEntity`、`NoteImageEntity`、`TaskEntity`）、`AppSettings` 与 `AppBundle`。
-- `data/AppDatabase.kt`：Room v6 数据库定义、DAO 及版本迁移脚本。
-- `data/AppRepository.kt`：分组/事件/记录/待办 CRUD、跨天切分、克隆、备注草稿/图片管理、流式 ZIP/CSV 导入导出。
-- `data/CsvCodec.kt`：完整备份文件（设置、分组、事件、记录、备注图片、待办）的 CSV 编解码。
-- `data/SettingsStore.kt` & `data/NoteDraftStore.kt`：基于 DataStore 的应用设置与备注草稿持久化。
-- `data/AutoBackupStore.kt`：应用私有目录单文件灾备快照读写。
-- `data/IttForegroundService.kt`、`data/IttNotificationHelper.kt` & `data/InactivityReminderReceiver.kt`：常驻通知栏控制服务与基于 `AlarmManager` 的 Doze 兼容渐进闲置提醒。
-- `domain/StatsCalculator.kt` & `domain/TimeUtils.kt`：统计范围计算、区间合并去重、分组/事件汇总与时间格式化。
-- `ui/MainActivity.kt` & `ui/AppViewModel.kt`：系统 Splash 入口与共享界面状态管理。
-- `ui/AppRoot.kt`：顶层三层渲染结构、5 Tab `HorizontalPager`、按帧预加载、新手引导与全局 Capsule Toast。
-- `ui/HomeScreen.kt`：首页顶栏、可选实时时钟、2×2 仪表盘、进行中列表、常用收藏与分组事件网格。
-- `ui/TimelineScreen.kt`：时间轴日视图（比例/紧凑双模式、多指缩放手势、重叠轨道计算、`TimelineNowLine` 独立时钟、点选空白填补弹窗）。
-- `ui/NoteScreens.kt`：清单页（`待办清单` 与 `打卡备注`）、多维筛选与排序、待办编辑弹窗、备注查看/编辑界面。
-- `ui/StatsScreen.kt`：统计汇总卡片、分组/事件下钻饼图、事件排行与后台异步标签分类检索。
-- `ui/SettingsScreen.kt`：设置主页、全屏视差二级子页、主题预览与壁纸编辑器、按时间段导出与灾备恢复卡片。
-- `ui/AppDialogs.kt`：全应用统一的 `UnifiedEventSelector`、记录详情/编辑/补录/克隆弹窗与滚轮时间选择器。
-- `ui/AppComponents.kt`、`ui/MiuixCalendarHeader.kt`、`ui/AppBottomBar.kt`、`ui/Miuix*.kt`、`ui/Theme.kt`：自适应卡片、长按事件块、共用可展开日历顶栏、悬浮液态玻璃底栏（Apache-2.0 来源声明）与双主题色板映射。
-- `widget/`：1×1 与 4×2 桌面小组件提供者、配置页与本地存储。
-- `app/src/test/java/com/bigbrother/mobile/`：`CsvCodecTest.kt`、`StatsCalculatorTest.kt` 单元测试。
+- **`:core-data`**（数据模型、Room v6、Repository、备份编解码、家庭看板同步存储与上传、统计与时间工具）
+  - `core-data/src/main/java/com/bigbrother/mobile/data/`：`AppModels.kt`、`AppDatabase.kt`、`AppRepository.kt`、`AutoBackupStore.kt`、`CsvCodec.kt`、`FamilySyncClient.kt`、`FamilySyncExecutor.kt`、`FamilySyncStore.kt`、`SettingsStore.kt`、`NoteDraftStore.kt`
+  - `core-data/src/main/java/com/bigbrother/mobile/domain/`：`StatsCalculator.kt`、`TimeUtils.kt`
+  - `core-data/src/test/java/com/bigbrother/mobile/`：`CsvCodecTest.kt`、`FamilySyncTest.kt`、`StatsCalculatorTest.kt`
+- **`:core-ui`**（全局主题、双风格基础组件、共享日历顶栏与液态玻璃效果）
+  - `core-ui/src/main/java/com/bigbrother/mobile/ui/`：`Theme.kt`、`AppComponents.kt`、`MiuixCalendarHeader.kt`、`Miuix*.kt`（含 Apache-2.0 来源声明）
+- **`:feature-voice`**（可插拔端侧语音识别模块，预留系统引擎与离线语音包扩展点）
+  - `feature-voice/src/main/java/com/bigbrother/mobile/voice/`：`VoiceModels.kt`、`VoiceRecognizerEngine.kt`、`AndroidSpeechRecognizerEngine.kt`、`VoiceInputDialog.kt`
+- **`:app`**（主壳、业务页面、小组件与后台服务）
+  - `COMPONENT_LOADING_ORDER.md`：Splash 退出、5 Tab 预组合、`settledPage` 延迟计算与底栏渲染约束（修改导航或主页面前必读）。
+  - `app/build.gradle.kts` & `app/src/main/AndroidManifest.xml`：应用配置、权限、Android 14+ 前台服务类型与 `FileProvider`。
+  - `app/src/main/java/com/bigbrother/mobile/`：`AppContainer.kt`、`BigBrotherApp.kt`
+  - `data/IttForegroundService.kt`、`data/IttNotificationHelper.kt` & `data/InactivityReminderReceiver.kt`：常驻通知栏控制服务与基于 `AlarmManager` 的 Doze 兼容渐进闲置提醒。
+  - `data/FamilySyncManager.kt` & `data/FamilySyncWorker.kt`：基于 WorkManager（6 小时周期）+ `ProcessLifecycleOwner` 退后台超 1 小时自动补传的家庭看板全量 CSV 同步。
+  - `ui/MainActivity.kt` & `ui/AppViewModel.kt`：系统 Splash 入口与共享界面状态管理。
+  - `ui/AppRoot.kt`：顶层三层渲染结构、5 Tab `HorizontalPager`、按帧预加载、新手引导、语音速记弹窗挂载与全局 Capsule Toast。
+  - `ui/HomeScreen.kt`：首页顶栏（含语音速记入口）、可选实时时钟、2×2 仪表盘、进行中列表、常用收藏与分组事件网格。
+  - `ui/TimelineScreen.kt`：时间轴日视图（比例/紧凑双模式、多指缩放手势、重叠轨道计算、`TimelineNowLine` 独立时钟、点选空白填补弹窗）。
+  - `ui/NoteScreens.kt`：清单页（`待办清单` 与 `打卡备注`）、多维筛选与排序、待办编辑弹窗、备注查看/编辑界面。
+  - `ui/StatsScreen.kt`：统计汇总卡片、分组/事件下钻饼图、事件排行与后台异步标签分类检索。
+  - `ui/SettingsScreen.kt`：设置主页、全屏视差二级子页、主题预览与壁纸编辑器、按时间段导出与灾备恢复卡片。
+  - `ui/AppDialogs.kt`：全应用统一的 `UnifiedEventSelector`、记录详情/编辑/补录/克隆弹窗与滚轮时间选择器。
+  - `ui/AppBottomBar.kt` & `ui/MiuixLiquidGlassNavigationBar.kt`：固态与悬浮液态玻璃底栏。
+  - `widget/`：1×1 与 4×2 桌面小组件提供者、配置页与本地存储。
 
 ### 2. Room 数据库与存储结构
 
@@ -83,6 +84,7 @@
 - **流式导出与导入**：`AppRepository.writeZipToStream` / `importFromStream` 全程使用流式 I/O 处理 ZIP 内的 `big_brother_mobile.csv` 与 `notes/<recordId>/<fileName>` 图片文件（保留 `canonicalFile` 路径穿越校验），支持 ZIP 压缩包与纯 CSV 文件的「覆盖导入」与「合并导入」。
 - **CSV 分段结构**：包含 `[SETTINGS]`、`[ANDROID]`（含主题、风格、Monet、壁纸模式/纯色/透明度/玻璃效果/模糊度、常驻通知、闲置提醒、`tap_to_start_event` 等全部设置）、`[GROUPS]`、`[EVENTS]`、`[RECORDS]`（11 列，含第 10 列 `note` 与第 11 列 `task_id`，解析向后兼容旧 10 列文件）、`[NOTE_IMAGES]`、`[TASKS]`。
 - **自动防丢快照**：`AutoBackupStore` 在 `records` 或 `tasks` 变更后经 `1500ms` 防抖触发，流式写入 `.tmp` 临时文件后原子覆盖私有目录 `auto_backups/itt_auto_snapshot_latest.zip`；设置页「导入 / 导出」支持一键恢复。
+- **家庭看板自动同步**：`FamilySyncStore` 独立保存开关、Android Keystore AES-256-GCM 加密的同步令牌与上次同步时间戳（不混入 `CsvCodec` / 备份 CSV）；开启后由 `FamilySyncManager` 通过 WorkManager 每 6 小时 + 退后台超 1 小时自动全量上传 `CsvCodec.export(...)` 文本。
 
 ---
 
@@ -98,6 +100,7 @@
 - **常用收藏与分组网格**：
   - `showFavoriteSection` 开启且未筛选特定分组时，在分组区上方展示「常用与收藏」网格（收藏优先并按频率自动补足至 `favoriteAutoFillCount`）。
   - `showGroupedSection` 控制横向分组选择栏（含 `stopParentHorizontalScrollAtBounds` 防边界穿透至外层 Pager）与分组卡片列表；「未分组」为系统分组固定底部不可排序。
+  - 首页顶栏右侧设有语音速记麦克风入口（`:feature-voice` 模块），支持端侧 `SpeechRecognizer` 实时流式听写或手动/输入法兜底，并可一键创建待办或追加写入当前进行中记录的备注。
   - `LongPressEventTile` 采取柔化半透明描边并用 `rememberUpdatedState` 捕获回调；默认长按 `0.5s` 触发开始/补录、短按打开管理菜单；若在行为设置开启 `tapToStartEvent`，则短按立即开始/补录、长按打开管理菜单。
 - **计时与补录规则**：
   - 实时模式或桌面小组件结束记录时，持续时长不足 1 分钟（60 秒）自动忽略删除，并通过顶部自适应 Capsule Toast 提示。

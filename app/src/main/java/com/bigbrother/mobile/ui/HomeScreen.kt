@@ -128,6 +128,7 @@ import androidx.compose.material.icons.rounded.FontDownload
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.ImportExport
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Swipe
 import androidx.compose.material.icons.rounded.Tune
@@ -276,6 +277,7 @@ internal fun HomeScreen(
     onAddEventForGroup: (String?) -> Unit,
     onAddGroup: () -> Unit,
     onGroupLongPress: (GroupEntity) -> Unit,
+    onOpenVoiceInput: () -> Unit,
     onRegisterOnboardingTarget: (OnboardingTarget, Rect) -> Unit
 ) {
     val running = remember(records) { records.filter { it.endTime == null }.sortedByDescending { it.startTime } }
@@ -445,7 +447,8 @@ internal fun HomeScreen(
             collapseFractionProvider = collapseFractionProvider,
             statusBarTop = statusBarTop,
             onAddEvent = { onAddEventForGroup(selectedGroupId) },
-            onAddGroup = onAddGroup
+            onAddGroup = onAddGroup,
+            onOpenVoiceInput = onOpenVoiceInput
         )
     }
 }
@@ -455,7 +458,8 @@ internal fun HomeTopBar(
     collapseFractionProvider: () -> Float,
     statusBarTop: Dp,
     onAddEvent: () -> Unit,
-    onAddGroup: () -> Unit
+    onAddGroup: () -> Unit,
+    onOpenVoiceInput: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val surfaceColor = MaterialTheme.colorScheme.surface
@@ -486,7 +490,7 @@ internal fun HomeTopBar(
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Spacer(modifier = Modifier.width(40.dp))
+            Spacer(modifier = Modifier.width(80.dp))
 
             Box(
                 modifier = Modifier
@@ -505,16 +509,29 @@ internal fun HomeTopBar(
                 )
             }
 
-            Box(
-                modifier = Modifier.width(40.dp),
-                contentAlignment = Alignment.CenterEnd
+            Row(
+                modifier = Modifier.width(80.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
-                    onClick = { menuExpanded = true },
+                    onClick = onOpenVoiceInput,
                     modifier = Modifier.size(40.dp)
                 ) {
-                    AppIcon(R.drawable.ic_add, contentDescription = "添加", modifier = Modifier.size(24.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.Mic,
+                        contentDescription = "语音速记",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
+                Box {
+                    IconButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        AppIcon(R.drawable.ic_add, contentDescription = "添加", modifier = Modifier.size(24.dp))
+                    }
 
                 DropdownMenu(
                     expanded = menuExpanded,
@@ -539,6 +556,7 @@ internal fun HomeTopBar(
                             onAddGroup()
                         }
                     )
+                }
                 }
             }
         }

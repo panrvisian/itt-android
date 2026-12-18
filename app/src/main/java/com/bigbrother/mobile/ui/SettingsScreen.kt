@@ -96,6 +96,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -132,6 +133,8 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Swipe
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewDay
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Surface
@@ -197,6 +200,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -209,6 +216,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bigbrother.mobile.data.AppSettings
 import com.bigbrother.mobile.data.IttForegroundService
 import com.bigbrother.mobile.data.AutoBackupStore
+import com.bigbrother.mobile.data.FamilySyncConfig
+import com.bigbrother.mobile.data.FamilySyncStatusUi
 import com.bigbrother.mobile.data.IttNotificationHelper
 import com.bigbrother.mobile.data.TaskEntity
 import com.bigbrother.mobile.R
@@ -262,11 +271,29 @@ import kotlin.math.roundToInt
 
 @Composable
 internal fun SettingsMainScreen(
+    familySyncConfig: FamilySyncConfig,
     onOpenSubpage: (SettingsPage) -> Unit,
     onRestartOnboarding: () -> Unit,
     onRegisterOnboardingTarget: (OnboardingTarget, Rect) -> Unit
 ) {
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val dataAndSyncEntries = remember(familySyncConfig.autoSyncEnabled, familySyncConfig.lastSuccessAtMillis) {
+        settingsMenuEntries.drop(5).map { entry ->
+            if (entry.page == SettingsPage.FamilySync) {
+                val syncSummary = when {
+                    familySyncConfig.lastSuccessAtMillis != null -> {
+                        val prefix = if (familySyncConfig.autoSyncEnabled) "已开启" else "未开启"
+                        "$prefix · 上次同步 ${TimeUtils.formatDateTime(familySyncConfig.lastSuccessAtMillis!!)}"
+                    }
+                    familySyncConfig.autoSyncEnabled -> "已开启自动同步 · 尚未同步"
+                    else -> entry.summary
+                }
+                entry.copy(summary = syncSummary)
+            } else {
+                entry
+            }
+        }
+    }
     Column(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
@@ -296,7 +323,7 @@ internal fun SettingsMainScreen(
             item { SettingsMenuGroup(entries = settingsMenuEntries.slice(3..4), onClick = { onOpenSubpage(it.page) }) }
             item {
                 SettingsMenuGroup(
-                    entries = listOf(settingsMenuEntries.last()),
+                    entries = dataAndSyncEntries,
                     footerEntry = SettingsMenuEntry(SettingsPage.Main, "新手引导", "重新查看主要功能说明", Icons.Rounded.Info),
                     onClick = { entry -> if (entry.page == SettingsPage.Main) onRestartOnboarding() else onOpenSubpage(entry.page) }
                 )
@@ -1033,6 +1060,105 @@ internal fun DataSettings(
             onExportCsv = onExportRangeCsv
         )
     }
+}
+
+@Composable
+internal fun FamilySyncSettings(viewModel: MainViewModel) {
+    val syncConfig by viewModel.familySyncConfig.collectAsStateWithLifecycle()
+    val syncStatus by viewModel.familySyncStatus.collectAsStateWithLifecycle()
+    var tokenInput by rememberSaveable { mutableStateOf(syncConfig.token) }
+    var hasUserEditedToken by rememberSaveable { mutableStateOf(false) }
+    var tokenVisible by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(syncConfig.token) {
+        if (!hasUserEditedToken && tokenInput != syncConfig.token) {
+            tokenInput = syncConfig.token
+        }
+    }
+
+    val lastSyncText = syncConfig.lastSuccessAtMillis?.let { TimeUtils.formatDateTime(it) } ?: "从未同步"
+    val isSyncing = syncStatus is FamilySyncStatusUi.Syncing
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SectionCard(title = "家庭看板同步") {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SettingLine(
+                    title = "启用自动同步",
+                    checked = syncConfig.autoSyncEnabled,
+                    onCheckedChange = viewModel::setFamilyAutoSyncEnabled
+                )
+                Text(
+                    text = "开启后每 6 小时自动全量上传 CSV 到家庭看板；应用退到后台且距上次成功同步超过 1 小时将自动补传一次。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = tokenInput,
+                    onValueChange = { updated ->
+                        hasUserEditedToken = true
+                        tokenInput = updated
+                        viewModel.setFamilySyncToken(updated)
+                    },
+                    label = { Text("同步令牌") },
+                    placeholder = { Text("手动填入家庭看板同步令牌") },
+                    singleLine = true,
+                    visualTransformation = if (tokenVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        autoCorrectEnabled = false,
+                        imeAction = ImeAction.Done
+                    ),
+                    trailingIcon = {
+                        IconButton(onClick = { tokenVisible = !tokenVisible }) {
+                            Icon(
+                                imageVector = if (tokenVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = if (tokenVisible) "隐藏同步令牌" else "显示同步令牌"
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    text = "上次成功同步：$lastSyncText",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                when (val status = syncStatus) {
+                    FamilySyncStatusUi.Idle -> Unit
+                    FamilySyncStatusUi.Syncing -> Text(
+                        text = "正在上传全量 CSV...",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    is FamilySyncStatusUi.Success -> Text(
+                        text = "本次同步成功（${TimeUtils.formatDateTime(status.timestampMillis)}，${formatSyncBytes(status.uploadedBytes)}）",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    is FamilySyncStatusUi.Error -> Text(
+                        text = "同步失败：${status.message}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+                Button(
+                    onClick = { viewModel.syncFamilyDashboardNow(tokenInput) },
+                    enabled = !isSyncing,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (isSyncing) "同步中..." else "立即同步")
+                }
+            }
+        }
+    }
+}
+
+private fun formatSyncBytes(bytes: Long): String {
+    if (bytes < 1024L) return "$bytes B"
+    val kb = bytes / 1024f
+    return if (kb < 1024f) String.format("%.1f KB", kb) else String.format("%.2f MB", kb / 1024f)
 }
 
 @Composable

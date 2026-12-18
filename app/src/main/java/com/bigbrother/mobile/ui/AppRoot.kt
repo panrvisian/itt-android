@@ -122,6 +122,7 @@ import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FontDownload
@@ -227,6 +228,7 @@ import com.bigbrother.mobile.domain.StatsCalculator
 import com.bigbrother.mobile.domain.StatsRangeKind
 import com.bigbrother.mobile.domain.StatsResult
 import com.bigbrother.mobile.domain.TimeUtils
+import com.bigbrother.mobile.voice.VoiceInputDialog
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -259,9 +261,6 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.max
 import kotlin.math.roundToInt
-
-val LocalMainBottomBarPadding = androidx.compose.runtime.compositionLocalOf { 16.dp }
-val LocalCalendarButtonBackdrop = androidx.compose.runtime.compositionLocalOf<LayerBackdrop?> { null }
 
 enum class OnboardingTarget {
     HomeEvents,
@@ -318,7 +317,8 @@ internal enum class SettingsPage {
     HomeDisplay,
     Statistics,
     Semester,
-    Data
+    Data,
+    FamilySync
 }
 
 internal data class SettingsMenuEntry(
@@ -334,7 +334,8 @@ internal val settingsMenuEntries = listOf(
     SettingsMenuEntry(SettingsPage.HomeDisplay, "首页显示", "首页区块、时钟和事件按钮布局", Icons.Rounded.Home),
     SettingsMenuEntry(SettingsPage.Statistics, "统计", "统计口径", Icons.Rounded.BarChart),
     SettingsMenuEntry(SettingsPage.Semester, "学期设置", "学期起始日期和周数", Icons.Rounded.CalendarMonth),
-    SettingsMenuEntry(SettingsPage.Data, "导入 / 导出", "备份、恢复和数据迁移", Icons.Rounded.ImportExport)
+    SettingsMenuEntry(SettingsPage.Data, "导入 / 导出", "备份、恢复和数据迁移", Icons.Rounded.ImportExport),
+    SettingsMenuEntry(SettingsPage.FamilySync, "家庭看板同步", "自动上传 CSV 到家庭看板", Icons.Rounded.CloudUpload)
 )
 
 internal data class AccentColorPreset(val name: String, val color: Color)
@@ -383,6 +384,7 @@ fun AppRoot(
     var activeSettingsPageName by rememberSaveable { mutableStateOf(SettingsPage.Main.name) }
     var showSemesterStartDialog by rememberSaveable { mutableStateOf(false) }
     var showWallpaperEditor by rememberSaveable { mutableStateOf(false) }
+    var showVoiceInput by rememberSaveable { mutableStateOf(false) }
 
     val activeSettingsPage = SettingsPage.entries.firstOrNull { it.name == activeSettingsPageName } ?: SettingsPage.Main
     val isSettingsSubpage = activeSettingsPage != SettingsPage.Main
@@ -482,6 +484,7 @@ fun AppRoot(
     val tabs = remember { appBottomBarDestinations.map { it.tab } }
     val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
     val tasks by viewModel.tasks.collectAsStateWithLifecycle()
+    val familySyncConfig by viewModel.familySyncConfig.collectAsStateWithLifecycle()
 
     LaunchedEffect(records, tasks) {
         if (records.isNotEmpty() || tasks.isNotEmpty()) {
@@ -853,6 +856,7 @@ fun AppRoot(
                                         },
                                         onAddGroup = { showAddGroup = true },
                                         onGroupLongPress = { selectedGroup = it },
+                                        onOpenVoiceInput = { showVoiceInput = true },
                                         onRegisterOnboardingTarget = { key, rect -> if (onboardingCompleted != true) onboardingTargets[key] = rect }
                                     )
                                     AppTab.Timeline -> TimelineScreen(
@@ -899,6 +903,7 @@ fun AppRoot(
                                         onRegisterOnboardingTarget = { key, rect -> if (onboardingCompleted != true) onboardingTargets[key] = rect }
                                     )
                                     AppTab.Settings -> SettingsMainScreen(
+                                        familySyncConfig = familySyncConfig,
                                         onOpenSubpage = { activeSettingsPageName = it.name },
                                         onRestartOnboarding = {
                                             onboardingHandledThisSession = false
@@ -942,6 +947,7 @@ fun AppRoot(
                         SettingsPage.Statistics -> "统计"
                         SettingsPage.Semester -> "学期设置"
                         SettingsPage.Data -> "导入 / 导出"
+                        SettingsPage.FamilySync -> "家庭看板同步"
                         SettingsPage.Main -> "设置"
                     },
                     onBack = { activeSettingsPageName = SettingsPage.Main.name }
@@ -968,6 +974,7 @@ fun AppRoot(
                             onImportReplace = { importReplaceLauncher.launch(arrayOf("application/zip", "text/csv", "text/*", "*/*")) },
                             onImportMerge = { importMergeLauncher.launch(arrayOf("application/zip", "text/csv", "text/*", "*/*")) }
                         )
+                        SettingsPage.FamilySync -> FamilySyncSettings(viewModel = viewModel)
                         SettingsPage.Main -> Unit
                     }
                 }
@@ -1005,6 +1012,24 @@ fun AppRoot(
         AddGroupDialog(
             onDismiss = { showAddGroup = false },
             onConfirm = { name, color -> viewModel.addGroup(name, color); showAddGroup = false }
+        )
+    }
+
+    if (showVoiceInput) {
+        val latestRunning = records.filter { it.endTime == null }.maxByOrNull { it.startTime }
+        VoiceInputDialog(
+            hasRunningRecord = latestRunning != null,
+            runningEventName = latestRunning?.eventNameSnapshot,
+            onDismiss = { showVoiceInput = false },
+            onCreateTask = { text ->
+                viewModel.addTask(title = text)
+                viewModel.showToast("已通过语音创建待办")
+                showVoiceInput = false
+            },
+            onAppendToRunningNote = { text ->
+                viewModel.appendVoiceNoteToRunning(text)
+                showVoiceInput = false
+            }
         )
     }
 

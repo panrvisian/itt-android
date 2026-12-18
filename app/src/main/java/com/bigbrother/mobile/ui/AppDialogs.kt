@@ -516,7 +516,8 @@ internal fun RecordDetailDialog(
         Spacer(modifier = Modifier.height(4.dp))
         Text("结束：${record.endTime?.let { TimeUtils.formatDateTime(it) } ?: "进行中"}")
         Spacer(modifier = Modifier.height(4.dp))
-        Text("时长：${if (record.endTime == null) formatRunning(record.startTime, now) else formatDuration(Duration.ofMillis(record.endTime - record.startTime))}")
+        val recordEndTime = record.endTime
+        Text("时长：${recordEndTime?.let { formatDuration(Duration.ofMillis(it - record.startTime)) } ?: formatRunning(record.startTime, now)}")
         Spacer(modifier = Modifier.height(16.dp))
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (record.endTime == null) {

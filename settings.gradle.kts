@@ -18,4 +18,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "BigBrotherMobile"
-include(":app")
+include(":app", ":core-data", ":core-ui", ":feature-voice")

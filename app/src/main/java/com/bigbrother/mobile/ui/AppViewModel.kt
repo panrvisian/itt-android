@@ -10,6 +10,9 @@ import com.bigbrother.mobile.data.AppSettings
 import com.bigbrother.mobile.data.AppRepository
 import com.bigbrother.mobile.data.EventEntity
 import com.bigbrother.mobile.data.EventGridColumns
+import com.bigbrother.mobile.data.FamilySyncConfig
+import com.bigbrother.mobile.data.FamilySyncOutcome
+import com.bigbrother.mobile.data.FamilySyncStatusUi
 import com.bigbrother.mobile.data.FontScaleMode
 import com.bigbrother.mobile.data.GroupEntity
 import com.bigbrother.mobile.data.NoteEditorState
@@ -50,6 +53,7 @@ enum class AppTab {
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repository: AppRepository = (application as BigBrotherApp).container.repository
+    private val familySyncManager = (application as BigBrotherApp).container.familySyncManager
 
     private enum class HomeDataSource { Groups, Events, Records, Settings }
 
@@ -78,6 +82,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
     val onboardingCompleted = repository.onboardingCompleted
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val familySyncConfig: StateFlow<FamilySyncConfig> = familySyncManager.configFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, FamilySyncConfig())
+    val familySyncStatus: StateFlow<FamilySyncStatusUi> = familySyncManager.statusFlow
 
     private val _selectedTab = MutableStateFlow(AppTab.Home)
     val selectedTab: StateFlow<AppTab> = _selectedTab.asStateFlow()
@@ -545,6 +553,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     suspend fun removeDraftImageFile(recordId: String, fileName: String) {
         repository.removeDraftImageFile(recordId, fileName)
+    }
+
+    fun appendVoiceNoteToRunning(text: String) {
+        viewModelScope.launch {
+            val eventName = repository.appendNoteToLatestRunning(text)
+            _toastMessage.value = if (eventName != null) {
+                "已追加语音备注到「$eventName」"
+            } else {
+                "当前没有进行中的事件"
+            }
+        }
+    }
+
+    // ---------- Family Dashboard Sync ----------
+
+    fun setFamilyAutoSyncEnabled(enabled: Boolean) {
+        viewModelScope.launch { familySyncManager.setAutoSyncEnabled(enabled) }
+    }
+
+    fun setFamilySyncToken(token: String) {
+        viewModelScope.launch { familySyncManager.setToken(token) }
+    }
+
+    fun syncFamilyDashboardNow(tokenInput: String) {
+        viewModelScope.launch {
+            when (val outcome = familySyncManager.syncNowManual(tokenInput)) {
+                is FamilySyncOutcome.Success -> showToast("家庭看板同步成功")
+                is FamilySyncOutcome.Failure -> showToast("同步失败：${outcome.reason}")
+                is FamilySyncOutcome.Skipped -> showToast(outcome.reason)
+            }
+        }
     }
 }
 

@@ -4,11 +4,15 @@ import android.content.Context
 import androidx.room.Room
 import com.bigbrother.mobile.data.AppDatabase
 import com.bigbrother.mobile.data.AppRepository
+import com.bigbrother.mobile.data.FamilySyncManager
+import com.bigbrother.mobile.data.FamilySyncStore
 import com.bigbrother.mobile.data.SettingsStore
+import com.bigbrother.mobile.widget.QuickEventWidgetProvider
 
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
     val settingsStore = SettingsStore(appContext)
+    val familySyncStore = FamilySyncStore(appContext)
 
     val database: AppDatabase by lazy {
         try {
@@ -37,5 +41,18 @@ class AppContainer(context: Context) {
         }
     }
 
-    val repository = AppRepository(appContext, database, settingsStore)
+    val repository = AppRepository(
+        context = appContext,
+        database = database,
+        settingsStore = settingsStore,
+        onDataChanged = { QuickEventWidgetProvider.requestRefresh(appContext) }
+    )
+
+    val familySyncManager by lazy {
+        FamilySyncManager(
+            context = appContext,
+            repository = repository,
+            store = familySyncStore
+        )
+    }
 }
